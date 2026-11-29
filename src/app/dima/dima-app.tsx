@@ -165,6 +165,7 @@ export default function DimaApp() {
   const [installEvent, setInstallEvent] = useState<any>(null)
   const [installable, setInstallable] = useState(false)
   const recognitionRef = useRef<any>(null)
+  const [featuredProviders, setFeaturedProviders] = useState<SearchResult[]>([])
 
   // ---- Cargar estado de suscripción ----
   const refreshSubscription = useCallback(async () => {
@@ -213,6 +214,42 @@ export default function DimaApp() {
   useEffect(() => {
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw-dima.js').catch(() => {})
+    }
+  }, [])
+
+  // ---- Proveedores destacados (Premium) precargados al montar ----
+  // Se obtienen una sola vez desde /api/dima/featured y se muestran en la
+  // sección "Proveedores destacados" cuando todavía no hay resultados de
+  // búsqueda o cuando los resultados no incluyen proveedores premium.
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/dima/featured')
+      .then((r) => r.json())
+      .then((d) => {
+        if (cancelled || !d?.ok) return
+        const providers: SearchResult[] = (d.providers || []).map((p: any) => ({
+          type: 'SUPPLIER' as ResultType,
+          id: p.id,
+          supplierId: p.supplierId,
+          storeUrl: p.storeUrl,
+          name: p.name,
+          description: p.description,
+          city: p.city,
+          sector: p.sector,
+          address: p.address,
+          phone: p.phone,
+          whatsapp: p.whatsapp,
+          rating: p.rating,
+          imageUrl: null,
+          matchedPhrases: p.matchedPhrases || [],
+          branch: null,
+          isPremium: true,
+        }))
+        if (!cancelled) setFeaturedProviders(providers)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
     }
   }, [])
 
@@ -356,7 +393,7 @@ export default function DimaApp() {
         setAdvancedCity={setAdvancedCity}
         advancedSector={advancedSector}
         setAdvancedSector={setAdvancedSector}
-        onPromote={() => setRegisterOpen(true)}
+        hasResults={!!results && results.length > 0}
       />
 
       {error && (
@@ -399,13 +436,19 @@ export default function DimaApp() {
         loading={loading}
         results={results}
         query={query}
+        featured={featuredProviders}
         onOpen={(r) => {
           setSelectedResult(r)
           setDetailOpen(true)
         }}
       />
 
-      <HowItWorks onPromote={() => setRegisterOpen(true)} />
+      {/* HowItWorks solo cuando aún no hay resultados: una vez que el usuario
+          buscó y obtuvo resultados, omitimos esta sección para mantener la
+          vista compacta y enfocada en los proveedores encontrados. */}
+      {(!results || results.length === 0) && (
+        <HowItWorks onPromote={() => setRegisterOpen(true)} />
+      )}
 
       {!subscribed && <DimaPlusCTA onSubscribe={() => doSubscribe} onOpenPlans={() => setSubscribeOpen(true)} />}
 
@@ -545,58 +588,42 @@ function Hero(props: any) {
   const {
     query, setQuery, onSearch, loading, listening, voiceSupported, onMic,
     onSuggestion, advancedOpen, setAdvancedOpen, advancedCity, setAdvancedCity,
-    advancedSector, setAdvancedSector, onPromote,
+    advancedSector, setAdvancedSector, hasResults,
   } = props
 
   return (
-    <section style={{ position: 'relative', padding: '48px 16px 32px', overflow: 'hidden' }}>
-      {/* Glow background */}
-      <div style={{ position: 'absolute', top: -120, left: '50%', transform: 'translateX(-50%)', width: 600, height: 600, background: `radial-gradient(circle, ${C.emerald}22 0%, transparent 60%)`, pointerEvents: 'none' }} />
+    <section style={{ position: 'relative', padding: '24px 16px 16px', overflow: 'hidden' }}>
+      {/* Glow background (compacto) */}
+      <div style={{ position: 'absolute', top: -80, left: '50%', transform: 'translateX(-50%)', width: 280, height: 280, background: `radial-gradient(circle, ${C.emerald}1f 0%, transparent 65%)`, pointerEvents: 'none' }} />
       <div style={{ maxWidth: 720, margin: '0 auto', textAlign: 'center', position: 'relative' }}>
-        {/* Robot avatar */}
-        <div style={{ width: 96, height: 96, margin: '0 auto 20px', position: 'relative' }}>
-          <div style={{ width: '100%', height: '100%', borderRadius: 24, background: `linear-gradient(135deg, ${C.emerald} 0%, ${C.emeraldDark} 100%)`, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: `0 0 40px ${C.emerald}55` }}>
-            <Bot size={48} color="#0B1120" />
-          </div>
-          <div style={{ position: 'absolute', top: -8, left: '50%', transform: 'translateX(-50%)', width: 12, height: 12, borderRadius: '50%', background: C.gold, boxShadow: `0 0 12px ${C.gold}` }} />
-        </div>
-
-        <h1 style={{ fontFamily: "'Outfit', system-ui, sans-serif", fontSize: 'clamp(28px, 6vw, 40px)', fontWeight: 800, margin: '0 0 8px', letterSpacing: -1 }}>
-          Hola, soy Dima <span style={{ fontSize: '0.85em' }}>🤖</span>
+        {/* Título compacto en una sola línea: "Hola, soy Dima 🤖" */}
+        <h1 style={{
+          fontFamily: "'Outfit', system-ui, sans-serif",
+          fontSize: 'clamp(24px, 5vw, 32px)',
+          fontWeight: 800,
+          margin: '0 0 14px',
+          letterSpacing: -1,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 10,
+        }}>
+          Hola, soy Dima
+          <span style={{ fontSize: '1.2em', lineHeight: 1 }} aria-hidden="true">🤖</span>
         </h1>
-        <p style={{ color: C.textDim, fontSize: 16, margin: '0 0 28px', fontWeight: 500 }}>
-          Escanea y habla con Dima
-        </p>
 
-        {/* Mic button */}
-        <button
-          onClick={voiceSupported ? onMic : undefined}
-          disabled={!voiceSupported}
-          style={{
-            width: 120, height: 120, borderRadius: '50%', border: 'none', cursor: voiceSupported ? 'pointer' : 'not-allowed',
-            background: listening ? C.gold : C.emerald,
-            boxShadow: listening ? `0 0 40px ${C.gold}77` : `0 8px 28px ${C.emerald}44`,
-            display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px', position: 'relative',
-            transition: 'all 0.2s',
-          }}
-          aria-label={listening ? 'Detener escucha' : 'Hablar con Dima'}
-        >
-          {listening && (
-            <>
-              <span style={{ position: 'absolute', inset: 0, borderRadius: '50%', border: `2px solid ${C.gold}`, animation: 'dima-wave 1.4s ease-out infinite' }} />
-              <span style={{ position: 'absolute', inset: 0, borderRadius: '50%', border: `2px solid ${C.gold}`, animation: 'dima-wave 1.4s ease-out 0.5s infinite' }} />
-            </>
-          )}
-          {listening ? <MicOff size={48} color="#0B1120" /> : <Mic size={48} color="#0B1120" />}
-        </button>
-        <p style={{ color: C.textDim, fontSize: 13, marginBottom: 24 }}>
-          {listening ? 'Escuchando… habla ahora' : voiceSupported ? 'Toca el micrófono y habla' : 'Tu navegador no soporta voz. Escribe tu búsqueda.'}
-        </p>
+        {/* Mensaje de escucha (solo cuando está activo el micrófono) */}
+        {listening && (
+          <p style={{ color: C.gold, fontSize: 13, margin: '0 0 12px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ width: 8, height: 8, borderRadius: '50%', background: C.gold, animation: 'dima-pulse 1s ease-in-out infinite' }} />
+            Escuchando… habla ahora
+          </p>
+        )}
 
-        {/* Search input */}
+        {/* Buscador + micrófono (en la misma fila, micrófono compacto a la derecha) */}
         <form
           onSubmit={(e) => { e.preventDefault(); onSearch() }}
-          style={{ display: 'flex', gap: 8, marginBottom: 12 }}
+          style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'stretch' }}
         >
           <input
             type="text"
@@ -604,21 +631,43 @@ function Hero(props: any) {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Ej: Estoy en el centro de Quito y busco mayoristas de bazar y papelería"
             style={{
-              flex: 1, height: 52, padding: '0 16px', borderRadius: 12,
+              flex: 1, height: 48, padding: '0 14px', borderRadius: 12,
               background: C.card, border: `1px solid ${C.border}`, color: C.text,
-              fontSize: 15, outline: 'none',
+              fontSize: 14, outline: 'none', minWidth: 0,
             }}
             onFocus={(e) => (e.currentTarget.style.borderColor = C.emerald)}
             onBlur={(e) => (e.currentTarget.style.borderColor = C.border)}
           />
+          {/* Micrófono compacto (64px) a la derecha del input */}
+          <button
+            type="button"
+            onClick={voiceSupported ? onMic : undefined}
+            disabled={!voiceSupported}
+            aria-label={listening ? 'Detener escucha' : 'Hablar con Dima'}
+            style={{
+              width: 48, height: 48, borderRadius: 12, border: 'none',
+              cursor: voiceSupported ? 'pointer' : 'not-allowed',
+              background: listening ? C.gold : `${C.emerald}22`,
+              color: listening ? '#0B1120' : C.emerald,
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              position: 'relative', flexShrink: 0, transition: 'all 0.15s',
+            }}
+            onMouseEnter={(e) => { if (voiceSupported && !listening) e.currentTarget.style.background = `${C.emerald}33` }}
+            onMouseLeave={(e) => { if (voiceSupported && !listening) e.currentTarget.style.background = `${C.emerald}22` }}
+          >
+            {listening && (
+              <span style={{ position: 'absolute', inset: -2, borderRadius: 14, border: `2px solid ${C.gold}`, animation: 'dima-wave 1.4s ease-out infinite' }} />
+            )}
+            {listening ? <MicOff size={22} /> : <Mic size={22} />}
+          </button>
           <button
             type="submit"
             disabled={loading}
             style={{
-              height: 52, padding: '0 22px', borderRadius: 12,
+              height: 48, padding: '0 18px', borderRadius: 12,
               background: C.emerald, color: '#0B1120', border: 'none',
-              fontWeight: 700, fontSize: 15, cursor: 'pointer',
-              display: 'flex', alignItems: 'center', gap: 6,
+              fontWeight: 700, fontSize: 14, cursor: 'pointer',
+              display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0,
             }}
           >
             {loading ? <Loader2 size={18} className="dima-spin" /> : <Search size={18} />}
@@ -626,17 +675,17 @@ function Hero(props: any) {
           </button>
         </form>
 
-        {/* Advanced search toggle */}
+        {/* Búsqueda avanzada */}
         <button
           onClick={() => setAdvancedOpen(!advancedOpen)}
-          style={{ background: 'none', border: 'none', color: C.textDim, cursor: 'pointer', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 4, marginBottom: 12 }}
+          style={{ background: 'none', border: 'none', color: C.textDim, cursor: 'pointer', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 4, marginBottom: 8 }}
         >
           <ChevronDown size={14} style={{ transform: advancedOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
           Búsqueda avanzada
         </button>
 
         {advancedOpen && (
-          <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: 16, marginBottom: 12, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, animation: 'dima-fade 0.2s' }}>
+          <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: 14, marginBottom: 10, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, animation: 'dima-fade 0.2s' }}>
             <div>
               <label style={{ display: 'block', fontSize: 12, color: C.textDim, marginBottom: 4 }}>Ciudad</label>
               <input
@@ -644,7 +693,7 @@ function Hero(props: any) {
                 value={advancedCity}
                 onChange={(e) => setAdvancedCity(e.target.value)}
                 placeholder="Quito, Guayaquil…"
-                style={{ width: '100%', height: 40, padding: '0 12px', borderRadius: 8, background: C.card2, border: `1px solid ${C.border}`, color: C.text, fontSize: 14, outline: 'none' }}
+                style={{ width: '100%', height: 38, padding: '0 12px', borderRadius: 8, background: C.card2, border: `1px solid ${C.border}`, color: C.text, fontSize: 14, outline: 'none' }}
               />
             </div>
             <div>
@@ -654,101 +703,96 @@ function Hero(props: any) {
                 value={advancedSector}
                 onChange={(e) => setAdvancedSector(e.target.value)}
                 placeholder="Centro, Norte…"
-                style={{ width: '100%', height: 40, padding: '0 12px', borderRadius: 8, background: C.card2, border: `1px solid ${C.border}`, color: C.text, fontSize: 14, outline: 'none' }}
+                style={{ width: '100%', height: 38, padding: '0 12px', borderRadius: 8, background: C.card2, border: `1px solid ${C.border}`, color: C.text, fontSize: 14, outline: 'none' }}
               />
             </div>
           </div>
         )}
 
-        {/* Quick suggestions */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
-          {QUICK_SUGGESTIONS.map((s) => (
-            <button
-              key={s}
-              onClick={() => onSuggestion(s)}
-              style={{
-                background: C.card, color: C.textDim, border: `1px solid ${C.border}`,
-                padding: '6px 14px', borderRadius: 999, fontSize: 13, cursor: 'pointer',
-                transition: 'all 0.15s',
-              }}
-              onMouseEnter={(e) => { e.currentTarget.style.borderColor = C.emerald; e.currentTarget.style.color = C.text }}
-              onMouseLeave={(e) => { e.currentTarget.style.borderColor = C.border; e.currentTarget.style.color = C.textDim }}
-            >
-              {s}
-            </button>
-          ))}
-        </div>
-
-        {/* CTA proveedor */}
-        <div style={{
-          marginTop: 32, padding: 20, borderRadius: 16,
-          background: `linear-gradient(135deg, ${C.card} 0%, ${C.card2} 100%)`,
-          border: `1px solid ${C.border}`,
-          textAlign: 'left',
-        }}>
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
-            <div style={{ width: 40, height: 40, borderRadius: 10, background: `${C.emerald}22`, color: C.emerald, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-              <Briefcase size={20} />
-            </div>
-            <div style={{ flex: 1, minWidth: 200 }}>
-              <p style={{ margin: 0, fontSize: 15, fontWeight: 700, color: C.text }}>
-                ¿Tienes un negocio?
-              </p>
-              <p style={{ margin: '4px 0 12px', fontSize: 13, color: C.textDim, lineHeight: 1.45 }}>
-                Únete como proveedor y llega a miles de personas que buscan con Dima.
-              </p>
+        {/* Quick suggestions: solo cuando aún NO hay resultados (primera vista) */}
+        {!hasResults && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center', marginBottom: 4 }}>
+            {QUICK_SUGGESTIONS.map((s) => (
               <button
-                onClick={onPromote}
+                key={s}
+                onClick={() => onSuggestion(s)}
                 style={{
-                  background: C.emerald, color: '#0B1120', border: 'none',
-                  padding: '10px 18px', borderRadius: 10, fontWeight: 700, fontSize: 14,
-                  cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6,
-                  boxShadow: `0 6px 16px ${C.emerald}33`,
+                  background: C.card, color: C.textDim, border: `1px solid ${C.border}`,
+                  padding: '6px 14px', borderRadius: 999, fontSize: 13, cursor: 'pointer',
+                  transition: 'all 0.15s',
                 }}
+                onMouseEnter={(e) => { e.currentTarget.style.borderColor = C.emerald; e.currentTarget.style.color = C.text }}
+                onMouseLeave={(e) => { e.currentTarget.style.borderColor = C.border; e.currentTarget.style.color = C.textDim }}
               >
-                <Store size={16} /> Quiero promocionar mi empresa
+                {s}
               </button>
-            </div>
+            ))}
           </div>
-        </div>
+        )}
       </div>
     </section>
   )
 }
 
 // ============ RESULTS ============
-function Results({ loading, results, query, onOpen }: any) {
+function Results({ loading, results, query, featured, onOpen }: any) {
+  // ---- Estado: cargando ----
   if (loading) {
     return (
-      <section style={{ maxWidth: 720, margin: '0 auto', padding: '48px 16px', textAlign: 'center' }}>
+      <section style={{ maxWidth: 720, margin: '0 auto', padding: '16px 16px 24px', textAlign: 'center' }}>
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 12, color: C.emerald, fontSize: 16, fontWeight: 600 }}>
           <Loader2 size={20} className="dima-spin" />
           Dima está buscando…
         </div>
-        <div style={{ marginTop: 16, color: C.textDim, fontSize: 13 }}>
+        <div style={{ marginTop: 12, color: C.textDim, fontSize: 13 }}>
           {query ? `Analizando: "${query}"` : 'Buscando proveedores cerca de ti…'}
         </div>
       </section>
     )
   }
 
-  if (!results) return null
-
-  if (results.length === 0) {
+  // ---- Sin búsqueda todavía (results === null): mostramos destacados ----
+  if (!results) {
+    if (!featured || featured.length === 0) return null
     return (
-      <section style={{ maxWidth: 720, margin: '0 auto', padding: '48px 16px', textAlign: 'center' }}>
-        <div style={{ width: 64, height: 64, margin: '0 auto 16px', borderRadius: '50%', background: C.card, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <Bot size={32} color={C.muted} />
-        </div>
-        <p style={{ fontSize: 18, fontWeight: 600, marginBottom: 4 }}>Dima no encontró nada para "{query}".</p>
-        <p style={{ color: C.textDim, fontSize: 14 }}>Intenta con otras palabras.</p>
+      <section style={{ maxWidth: 720, margin: '0 auto', padding: '16px 16px 24px' }}>
+        <FeaturedProviders providers={featured} onOpen={onOpen} />
       </section>
     )
   }
 
+  // ---- Búsqueda vacía: mensaje + destacados ----
+  if (results.length === 0) {
+    return (
+      <section style={{ maxWidth: 720, margin: '0 auto', padding: '16px 16px 24px' }}>
+        <div style={{ textAlign: 'center', marginBottom: 16 }}>
+          <div style={{ width: 56, height: 56, margin: '0 auto 12px', borderRadius: '50%', background: C.card, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <Bot size={28} color={C.muted} />
+          </div>
+          <p style={{ fontSize: 16, fontWeight: 600, marginBottom: 4 }}>Dima no encontró nada para "{query}".</p>
+          <p style={{ color: C.textDim, fontSize: 13 }}>Intenta con otras palabras o explora los proveedores destacados.</p>
+        </div>
+        {featured && featured.length > 0 && (
+          <FeaturedProviders providers={featured} onOpen={onOpen} />
+        )}
+      </section>
+    )
+  }
+
+  // ---- Resultados + destacados ----
+  // Filtramos los proveedores premium del propio array de resultados para no
+  // duplicar los que ya aparecen como ResultCard; si el array no tiene
+  // ningún premium, usamos los destacados globales (prop `featured`).
+  const premiumInResults = results.filter((r: SearchResult) => r.isPremium)
+  const featuredToShow: SearchResult[] =
+    premiumInResults.length > 0 ? premiumInResults : (featured || [])
+  // Evitar duplicados: si los destacados globales ya están en results, los saltamos.
+  const resultIds = new Set(results.map((r: SearchResult) => r.id))
+  const featuredFiltered = featuredToShow.filter((r: SearchResult) => !resultIds.has(r.id))
+
   return (
-    <section style={{ maxWidth: 720, margin: '0 auto', padding: '24px 16px 48px' }}>
-      <p style={{ color: C.textDim, fontSize: 13, marginBottom: 12 }}>
+    <section style={{ maxWidth: 720, margin: '0 auto', padding: '16px 16px 24px' }}>
+      <p style={{ color: C.textDim, fontSize: 13, marginBottom: 10 }}>
         {results.length} resultado{results.length === 1 ? '' : 's'} para "{query}"
       </p>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -756,7 +800,111 @@ function Results({ loading, results, query, onOpen }: any) {
           <ResultCard key={`${r.type}-${r.id}-${i}`} result={r} onOpen={() => onOpen(r)} />
         ))}
       </div>
+
+      {featuredFiltered.length > 0 && (
+        <div style={{ marginTop: 20 }}>
+          <FeaturedProviders providers={featuredFiltered} onOpen={onOpen} />
+        </div>
+      )}
     </section>
+  )
+}
+
+// ============ FEATURED PROVIDERS (sección "Proveedores destacados") ============
+function FeaturedProviders({ providers, onOpen }: { providers: SearchResult[]; onOpen: (r: SearchResult) => void }) {
+  if (!providers || providers.length === 0) return null
+  return (
+    <div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+        <div style={{ flex: 1, height: 1, background: C.border }} />
+        <span style={{ fontSize: 12, fontWeight: 700, color: C.gold, display: 'inline-flex', alignItems: 'center', gap: 4, letterSpacing: 0.5, textTransform: 'uppercase' }}>
+          <Sparkles size={12} /> Proveedores destacados
+        </span>
+        <div style={{ flex: 1, height: 1, background: C.border }} />
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 10 }}>
+        {providers.slice(0, 6).map((p, i) => (
+          <FeaturedCard key={`feat-${p.id}-${i}`} result={p} onOpen={() => onOpen(p)} />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function FeaturedCard({ result, onOpen }: { result: SearchResult; onOpen: () => void }) {
+  return (
+    <div
+      onClick={onOpen}
+      style={{
+        background: `linear-gradient(135deg, ${C.card} 0%, ${C.card2} 100%)`,
+        border: `1px solid ${C.borderLight}`,
+        borderRadius: 12,
+        padding: 12,
+        cursor: 'pointer',
+        position: 'relative',
+        transition: 'all 0.15s',
+      }}
+      onMouseEnter={(e) => { e.currentTarget.style.borderColor = C.gold; e.currentTarget.style.transform = 'translateY(-1px)' }}
+      onMouseLeave={(e) => { e.currentTarget.style.borderColor = C.borderLight; e.currentTarget.style.transform = 'none' }}
+    >
+      {/* Badge Premium (gold) */}
+      <div style={{ position: 'absolute', top: 0, right: 10, transform: 'translateY(-50%)', background: C.gold, color: '#0B1120', padding: '2px 8px', borderRadius: 999, fontSize: 10, fontWeight: 700 }}>
+        ★ Premium
+      </div>
+      <h4 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: C.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        {result.name}
+      </h4>
+      {result.description && (
+        <p style={{ margin: '4px 0 0', fontSize: 12, color: C.textDim, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', lineHeight: 1.35 }}>
+          {result.description}
+        </p>
+      )}
+      {(result.city || result.sector) && (
+        <p style={{ margin: '4px 0 0', fontSize: 11, color: C.textDim, display: 'flex', alignItems: 'center', gap: 3 }}>
+          <MapPin size={10} />
+          {[result.city, result.sector].filter(Boolean).join(' · ')}
+        </p>
+      )}
+      {/* Acciones directas: WhatsApp verde + Ver tienda */}
+      <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
+        {result.whatsapp && (
+          <a
+            href={`https://wa.me/${result.whatsapp.replace(/\D/g, '')}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              flex: 1, background: C.success, color: '#0B1120', border: 'none',
+              padding: '6px 8px', borderRadius: 8, fontSize: 12, fontWeight: 600,
+              textDecoration: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4,
+            }}
+          >
+            <MessageCircle size={12} /> WhatsApp
+          </a>
+        )}
+        {(() => {
+          const storeUrl =
+            result.storeUrl ||
+            (result.supplierId ? `/proveedor/${result.supplierId}` : null) ||
+            (result.type === 'SUPPLIER' ? `/proveedor/${result.id}` : null)
+          if (!storeUrl) return null
+          return (
+            <a
+              href={storeUrl}
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                flex: 1, background: `${C.emerald}22`, color: C.emerald,
+                border: `1px solid ${C.emerald}55`,
+                padding: '6px 8px', borderRadius: 8, fontSize: 12, fontWeight: 600,
+                textDecoration: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4,
+              }}
+            >
+              <Store size={12} /> Ver tienda
+            </a>
+          )
+        })()}
+      </div>
+    </div>
   )
 }
 
@@ -767,12 +915,18 @@ function ResultCard({ result, onOpen }: { result: SearchResult; onOpen: () => vo
     CATEGORY: { label: 'CATEGORÍA', color: C.amber, icon: <ShoppingBag size={16} /> },
   }[result.type]
 
+  // URL del storefront del proveedor (reutilizada en el botón Tienda).
+  const storeUrl =
+    result.storeUrl ||
+    (result.type === 'SUPPLIER' ? `/proveedor/${result.id}` : null) ||
+    (result.supplierId ? `/proveedor/${result.supplierId}` : null)
+
   return (
     <div
       onClick={onOpen}
       style={{
         background: C.card, border: `1px solid ${C.border}`, borderRadius: 14,
-        padding: 16, cursor: 'pointer', transition: 'all 0.15s', position: 'relative',
+        padding: 14, cursor: 'pointer', transition: 'all 0.15s', position: 'relative',
       }}
       onMouseEnter={(e) => { e.currentTarget.style.borderColor = C.emerald; e.currentTarget.style.transform = 'translateY(-1px)' }}
       onMouseLeave={(e) => { e.currentTarget.style.borderColor = C.border; e.currentTarget.style.transform = 'none' }}
@@ -784,14 +938,14 @@ function ResultCard({ result, onOpen }: { result: SearchResult; onOpen: () => vo
       )}
       <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
         {result.imageUrl ? (
-          <img src={result.imageUrl} alt={result.name} style={{ width: 56, height: 56, borderRadius: 10, objectFit: 'cover' }} />
+          <img src={result.imageUrl} alt={result.name} style={{ width: 52, height: 52, borderRadius: 10, objectFit: 'cover', flexShrink: 0 }} />
         ) : (
-          <div style={{ width: 56, height: 56, borderRadius: 10, background: C.card2, display: 'flex', alignItems: 'center', justifyContent: 'center', color: C.muted }}>
+          <div style={{ width: 52, height: 52, borderRadius: 10, background: C.card2, display: 'flex', alignItems: 'center', justifyContent: 'center', color: C.muted, flexShrink: 0 }}>
             {typeConfig.icon}
           </div>
         )}
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
             <span style={{ background: `${typeConfig.color}22`, color: typeConfig.color, padding: '2px 8px', borderRadius: 999, fontSize: 10, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
               {typeConfig.icon}
               {typeConfig.label}
@@ -816,6 +970,15 @@ function ResultCard({ result, onOpen }: { result: SearchResult; onOpen: () => vo
               {[result.city, result.sector].filter(Boolean).join(' · ')}
             </p>
           )}
+          {/* CAMBIO: dirección visible directamente en la card (antes solo estaba
+              en el DetailDialog). Ahora el usuario no necesita abrir el modal para
+              ver la dirección del proveedor. */}
+          {result.address && (
+            <p style={{ margin: '2px 0 0', fontSize: 12, color: C.textDim, display: 'flex', alignItems: 'flex-start', gap: 4 }}>
+              <Navigation size={12} style={{ flexShrink: 0, marginTop: 1 }} />
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{result.address}</span>
+            </p>
+          )}
           {result.matchedPhrases && result.matchedPhrases.length > 0 && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 8 }}>
               {result.matchedPhrases.slice(0, 3).map((p, i) => (
@@ -827,35 +990,23 @@ function ResultCard({ result, onOpen }: { result: SearchResult; onOpen: () => vo
           )}
         </div>
       </div>
-      <div style={{ display: 'flex', gap: 8, marginTop: 12, paddingTop: 12, borderTop: `1px solid ${C.border}` }}>
-        <button onClick={(e) => { e.stopPropagation(); onOpen() }} style={{ flex: 1, background: C.emerald, color: '#0B1120', border: 'none', padding: '8px', borderRadius: 8, fontWeight: 600, fontSize: 13, cursor: 'pointer' }}>
-          Ver detalles
-        </button>
-        {/* CAMBIO: acceso directo al storefront del proveedor en /proveedor/[id]
-            sin necesidad de abrir el modal. */}
-        {(() => {
-          const storeUrl =
-            result.storeUrl ||
-            (result.type === 'SUPPLIER' ? `/proveedor/${result.id}` : null) ||
-            (result.supplierId ? `/proveedor/${result.supplierId}` : null)
-          if (!storeUrl) return null
-          return (
-            <a
-              href={storeUrl}
-              onClick={(e) => e.stopPropagation()}
-              style={{ background: `${C.emerald}22`, color: C.emerald, border: `1px solid ${C.emerald}55`, padding: '8px 12px', borderRadius: 8, fontSize: 13, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 600 }}
-            >
-              <Store size={14} /> Tienda
-            </a>
-          )
-        })()}
+      {/* CAMBIO: acciones directas en la card, sin botón "Ver detalles".
+          - WhatsApp: botón verde (C.success) para que destaque y sea el CTA principal.
+          - Teléfono: botón secundario si existe.
+          - Tienda: link al storefront público del proveedor en /proveedor/[id].
+          El click en la card sigue abriendo el DetailDialog para ver más info. */}
+      <div style={{ display: 'flex', gap: 8, marginTop: 12, paddingTop: 12, borderTop: `1px solid ${C.border}`, flexWrap: 'wrap' }}>
         {result.whatsapp && (
           <a
             href={`https://wa.me/${result.whatsapp.replace(/\D/g, '')}`}
             target="_blank"
             rel="noopener noreferrer"
             onClick={(e) => e.stopPropagation()}
-            style={{ background: C.card2, color: C.text, border: `1px solid ${C.border}`, padding: '8px 12px', borderRadius: 8, fontSize: 13, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+            style={{
+              background: C.success, color: '#0B1120', border: 'none',
+              padding: '8px 12px', borderRadius: 8, fontSize: 13, fontWeight: 700,
+              textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4,
+            }}
           >
             <MessageCircle size={14} /> WhatsApp
           </a>
@@ -864,9 +1015,28 @@ function ResultCard({ result, onOpen }: { result: SearchResult; onOpen: () => vo
           <a
             href={`tel:${result.phone}`}
             onClick={(e) => e.stopPropagation()}
-            style={{ background: C.card2, color: C.text, border: `1px solid ${C.border}`, padding: '8px 12px', borderRadius: 8, fontSize: 13, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+            style={{
+              background: C.card2, color: C.text, border: `1px solid ${C.border}`,
+              padding: '8px 12px', borderRadius: 8, fontSize: 13, textDecoration: 'none',
+              display: 'inline-flex', alignItems: 'center', gap: 4,
+            }}
           >
-            <Phone size={14} /> Llamar
+            <Phone size={14} /> {result.phone}
+          </a>
+        )}
+        {storeUrl && (
+          <a
+            href={storeUrl}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: `${C.emerald}22`, color: C.emerald,
+              border: `1px solid ${C.emerald}55`,
+              padding: '8px 12px', borderRadius: 8, fontSize: 13, fontWeight: 600,
+              textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4,
+              marginLeft: 'auto',
+            }}
+          >
+            <Store size={14} /> Tienda
           </a>
         )}
       </div>

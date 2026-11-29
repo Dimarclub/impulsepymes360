@@ -2556,3 +2556,22 @@ Stage Summary:
 - Sin useEffect+setState síncrono: LoginDialog body y CreateUserFormBody montados con `{open && <Body/>}`. Sin reglas react-hooks violadas.
 - Paleta esmeralda + ámbar respetada (sin indigo/blue). RadioGroup con `has-[:checked]:border-primary` y bloques `border-primary/30 bg-primary/5` para secciones condicionales.
 - Prisma relaciones en camelCase (supplierId, userId, partnerId, branchId, etc.).
+
+---
+Task ID: 49-dima-ui-redesign
+Agent: full-stack-developer (Dima UI Redesign)
+Task: Rediseñar Hero de Dima para ser más compacto + resultados con WhatsApp visible + sugerencias Premium.
+
+Work Log:
+- Creé `src/app/api/dima/featured/route.ts` (nuevo): GET endpoint que devuelve hasta 12 proveedores con `SearchPhrase.isPremium=true` y status ACTIVE, incluyendo branches para WhatsApp/teléfono/dirección.
+- Añadí estado `featuredProviders` + useEffect (async fetch con flag `cancelled`, no viola react-hooks/set-state-in-effect) en el componente principal `DimaApp`.
+- Reescribí la función `Hero` (~150 líneas): quité el avatar robot 96x96 + dot dorado, el párrafo "Escanea y habla con Dima", el glow 600x600 → 280x280, el CTA "¿Tienes un negocio?" (duplicado en HowItWorks). Reduje padding `48px 16px 32px` → `24px 16px 16px`. Título en una sola línea "Hola, soy Dima 🤖" con emoji fontSize 1.2em. Micrófono 120px → 48px inline a la derecha del input en la misma fila. Quité "Toca el micrófono y habla"; solo "Escuchando… habla ahora" cuando listening. Quick suggestions ahora condicional a `!hasResults` (prop nueva).
+- Reescribí la función `Results`: padding `48px 16px` → `16px 16px 24px` en los 3 estados (loading, vacío, con resultados). Cuando `results === null` y hay featured, muestro directamente la sección destacados. Cuando `results.length === 0`, mensaje compacto + destacados. Cuando hay resultados, lista ResultCard + sección FeaturedProviders debajo (filtra premium del array; fallback a featured globales; desduplica por id).
+- Creé dos componentes nuevos: `FeaturedProviders` (separador "─── PROVEEDORES DESTACADOS ───" con Sparkles + grid auto-fill) y `FeaturedCard` (card pequeña con badge ★ Premium gold, nombre/descripción/ubicación, botón WhatsApp verde + Ver tienda).
+- Reescribí la función `ResultCard`: añadí línea de dirección visible (icon Navigation). Quité botón "Ver detalles" (info ya visible, click en card abre DetailDialog). Cambié WhatsApp de color gris a `C.success` (verde WhatsApp) como CTA principal. Teléfono ahora muestra el número en el label. Tienda alineado a la derecha con `marginLeft: auto`. Acciones con `flexWrap: wrap` para móvil.
+- Ajusté el orden del render principal: Hero → Results (con featured) → HowItWorks (solo si `!results || results.length === 0`) → DimaPlusCTA → Footer. Pasé `featured={featuredProviders}` a Results y `hasResults` a Hero; quité `onPromote` del Hero.
+- Verifiqué lint: `bun run lint` → 0 errors, 0 warnings (exit 0). Verifiqué TypeScript: sin errores nuevos en archivos modificados.
+- Escribí registro en `/home/z/my-project/agent-ctx/49-dima-ui-redesign.md`.
+
+Stage Summary:
+- Hero compacto en una sola línea con título "Hola, soy Dima 🤖" + micrófono 48px inline con el buscador. ResultCards muestran WhatsApp verde + teléfono + dirección visibles directamente (sin botón "Ver detalles"). Sección "Proveedores destacados" con cards Premium (badge gold) aparece debajo de los resultados o por defecto cuando no hay búsqueda. Nuevo endpoint `/api/dima/featured` alimenta esta sección. Orden final: Hero → Results → HowItWorks (condicional) → DimaPlusCTA → Footer. Lint limpio.
