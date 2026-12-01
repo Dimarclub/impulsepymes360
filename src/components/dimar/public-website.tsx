@@ -341,7 +341,7 @@ export function PublicWebsiteView({ site, products }: { site: PublicSiteData; pr
           <p className="text-xs text-gray-400">
             Sitio creado con <span className="font-medium" style={{ color: accent }}>Web Express</span> by ImpulsePymes360
           </p>
-          <p className="text-[10px] text-gray-500 mt-2">© {new Date().getFullYear()} {provider.companyName}. Todos los derechos reservados.</p>
+          <p className="text-[10px] text-gray-500 mt-2" suppressHydrationWarning>© {new Date().getFullYear()} {provider.companyName}. Todos los derechos reservados.</p>
         </div>
       </footer>
     </div>
