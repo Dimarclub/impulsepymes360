@@ -18,6 +18,7 @@
     overflow: hidden;
     page-break-after: always;
     background: white;
+    margin: 3mm;
   }
   .tarjeta .qr-side {
     width: 5cm;
@@ -25,7 +26,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 0.3cm;
+    padding: 3mm;
   }
   .tarjeta .qr-side img {
     width: 4.5cm;
@@ -38,7 +39,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 0.3cm;
+    padding: 3mm;
     flex-direction: column;
   }
   .tarjeta .img-side .cat-img {
@@ -69,8 +70,9 @@
 <body>
 <h1>🤖 Tarjetas 10cm × 5cm — Proveedores Médicos</h1>
 <p class="no-print" style="text-align:center; color:#A9B6CB;">Cargando proveedores de Santo Domingo...</p>
-<div class="no-print" style="text-align:center; margin: 20px 0;">
-  <button onclick="window.print()" style="background:#F5A623; color:#0B1120; border:none; padding:14px 40px; border-radius:8px; font-size:16px; font-weight:700; cursor:pointer;">🖨️ Imprimir Tarjetas (10cm × 5cm)</button>
+<div class="no-print" style="text-align:center; margin: 20px 0; display: flex; gap: 16px; justify-content: center; flex-wrap: wrap;">
+  <button onclick="downloadPDF()" id="pdf-btn" style="background:#00D4AA; color:#0B1120; border:none; padding:14px 40px; border-radius:8px; font-size:16px; font-weight:700; cursor:pointer;">📥 Descargar PDF (con márgenes 3mm)</button>
+  <button onclick="window.print()" style="background:#F5A623; color:#0B1120; border:none; padding:14px 40px; border-radius:8px; font-size:16px; font-weight:700; cursor:pointer;">🖨️ Imprimir Directo</button>
 </div>
 <div id="cards"></div>
 
@@ -123,13 +125,47 @@ async function loadAndRender() {
     })
     
     document.getElementById('cards').innerHTML = html
-    document.querySelector('p.no-print').textContent = `✅ ${target.length} tarjetas generadas. Click en el botón naranja para imprimir.`
+    document.querySelector('p.no-print').textContent = `✅ ${target.length} tarjetas generadas. Usa los botones de arriba para descargar PDF o imprimir.`
     document.querySelector('p.no-print').style.color = '#00D4AA'
-    
+
   } catch (err) {
     console.error(err)
     document.querySelector('p.no-print').textContent = `❌ Error: ${err.message}`
     document.querySelector('p.no-print').style.color = '#F43F5E'
+  }
+}
+
+async function downloadPDF() {
+  const btn = document.getElementById('pdf-btn')
+  btn.disabled = true
+  btn.textContent = '⏳ Generando PDF (puede tardar 30-60 seg)...'
+  btn.style.opacity = '0.6'
+
+  try {
+    const res = await fetch('/api/tarjetas-pdf')
+    if (!res.ok) {
+      const err = await res.json().catch(() => null)
+      throw new Error(err?.error || `Error ${res.status}`)
+    }
+
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'tarjetas-dimarclub-70.pdf'
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+
+    btn.textContent = '✅ PDF Descargado'
+    btn.style.background = '#00D4AA'
+    btn.disabled = false
+  } catch (err) {
+    console.error(err)
+    btn.textContent = `❌ Error: ${err.message}`
+    btn.style.background = '#F43F5E'
+    btn.disabled = false
   }
 }
 
