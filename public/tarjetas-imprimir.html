@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Tarjetas para Imprimir — 70 Proveedores Médicos</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #0B1120; color: #F5F7FB; padding: 20px; }
+  h1 { color: #00D4AA; text-align: center; }
+  
+  /* === TARJETAS PARA IMPRIMIR === */
+  /* Cada tarjeta = 10cm × 5cm */
+  .tarjeta {
+    width: 10cm;
+    height: 5cm;
+    display: flex;
+    flex-direction: row;
+    border: 1px dashed #ccc;
+    overflow: hidden;
+    page-break-after: always;
+    background: white;
+  }
+  .tarjeta .qr-side {
+    width: 5cm;
+    height: 5cm;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.3cm;
+  }
+  .tarjeta .qr-side img {
+    width: 4.5cm;
+    height: 4.5cm;
+    object-fit: contain;
+  }
+  .tarjeta .img-side {
+    width: 5cm;
+    height: 5cm;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.3cm;
+    flex-direction: column;
+  }
+  .tarjeta .img-side .cat-img {
+    width: 3.5cm;
+    height: 3.5cm;
+    object-fit: cover;
+    border-radius: 0.3cm;
+  }
+  .tarjeta .img-side .cat-label {
+    font-size: 9px;
+    font-weight: 700;
+    color: #333;
+    margin-top: 0.2cm;
+    text-align: center;
+  }
+
+  @media print {
+    body { background: white; padding: 0; margin: 0; }
+    h1, .no-print { display: none !important; }
+    .tarjeta { border: none; }
+    @page { size: 10cm 5cm; margin: 0; }
+  }
+  @media screen {
+    .tarjeta { margin: 10px auto; }
+  }
+</style>
+</head>
+<body>
+<h1>🤖 Tarjetas 10cm × 5cm — Proveedores Médicos</h1>
+<p class="no-print" style="text-align:center; color:#A9B6CB;">Cargando proveedores de Santo Domingo...</p>
+<div class="no-print" style="text-align:center; margin: 20px 0;">
+  <button onclick="window.print()" style="background:#F5A623; color:#0B1120; border:none; padding:14px 40px; border-radius:8px; font-size:16px; font-weight:700; cursor:pointer;">🖨️ Imprimir Tarjetas (10cm × 5cm)</button>
+</div>
+<div id="cards"></div>
+
+<script>
+async function loadAndRender() {
+  try {
+    // Cargar todos los proveedores
+    const res = await fetch('/api/suppliers')
+    const suppliers = await res.json()
+    
+    // Filtrar solo los de Santo Domingo
+    const sdSuppliers = suppliers.filter(s => (s.city || '').includes('Santo Domingo'))
+    
+    console.log(`Total suppliers: ${suppliers.length}`)
+    console.log(`Santo Domingo: ${sdSuppliers.length}`)
+    
+    // Asignar categorías médicas (ciclando entre las 10)
+    const CATEGORIAS = [
+      { nombre: 'Odontología', imagen: 'odontologia.png' },
+      { nombre: 'Cardiología', imagen: 'cardiologia.png' },
+      { nombre: 'Dermatología', imagen: 'dermatologia.png' },
+      { nombre: 'Pediatría', imagen: 'pediatria.png' },
+      { nombre: 'Ginecología', imagen: 'ginecologia.png' },
+      { nombre: 'Oftalmología', imagen: 'oftalmologia.png' },
+      { nombre: 'Nutrición', imagen: 'nutricion.png' },
+      { nombre: 'Psicología', imagen: 'psicologia.png' },
+      { nombre: 'Fisioterapia', imagen: 'fisioterapia.png' },
+      { nombre: 'Veterinaria', imagen: 'veterinaria.png' },
+    ]
+    
+    // Solo los primeros 70 (para tener exactamente 70 tarjetas)
+    const target = sdSuppliers.slice(0, 70)
+    
+    let html = ''
+    target.forEach((s, i) => {
+      const cat = CATEGORIAS[i % CATEGORIAS.length]
+      const storeUrl = `https://dimarclub.com/proveedor/${s.id}`
+      const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${encodeURIComponent(storeUrl)}`
+      const imgUrl = `https://dimarclub.com/categorias-medicas/${cat.imagen}`
+      
+      html += `<div class="tarjeta">
+        <div class="qr-side">
+          <img src="${qrUrl}" alt="QR ${s.companyName}" loading="${i < 10 ? 'eager' : 'lazy'}">
+        </div>
+        <div class="img-side">
+          <img class="cat-img" src="${imgUrl}" alt="${cat.nombre}">
+          <div class="cat-label">${cat.nombre}</div>
+        </div>
+      </div>`
+    })
+    
+    document.getElementById('cards').innerHTML = html
+    document.querySelector('p.no-print').textContent = `✅ ${target.length} tarjetas generadas. Click en el botón naranja para imprimir.`
+    document.querySelector('p.no-print').style.color = '#00D4AA'
+    
+  } catch (err) {
+    console.error(err)
+    document.querySelector('p.no-print').textContent = `❌ Error: ${err.message}`
+    document.querySelector('p.no-print').style.color = '#F43F5E'
+  }
+}
+
+loadAndRender()
+</script>
+</body>
+</html>
