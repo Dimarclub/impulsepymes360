@@ -6,26 +6,81 @@
 <style>
   body { font-family: system-ui, sans-serif; background: #0B1120; color: #F5F7FB; padding: 20px; max-width: 900px; margin: 0 auto; }
   h1 { color: #00D4AA; text-align: center; }
-  #status { background: #15203A; border-radius: 12px; padding: 20px; margin: 20px 0; min-height: 200px; font-size: 14px; }
+  #status { background: #15203A; border-radius: 12px; padding: 20px; margin: 20px 0; min-height: 100px; font-size: 14px; }
   .ok { color: #00D4AA; }
   .err { color: #F43F5E; }
   button { background: #00D4AA; color: #0B1120; border: none; padding: 14px 40px; border-radius: 8px; font-size: 16px; font-weight: 700; cursor: pointer; display: block; margin: 0 auto; }
   button:disabled { opacity: 0.5; cursor: wait; }
-  .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 20px; }
-  .card { background: #15203A; border-radius: 8px; padding: 12px; text-align: center; }
-  .card img { width: 60px; height: 60px; border-radius: 50%; object-fit: cover; }
-  .card .qr { width: 120px; height: 120px; border-radius: 0; margin: 8px 0; }
-  .card h3 { font-size: 12px; margin: 4px 0; }
-  .card p { font-size: 10px; color: #A9B6CB; margin: 2px 0; }
-  .badge { background: #00D4AA; color: #0B1120; padding: 2px 6px; border-radius: 999px; font-size: 9px; font-weight: 700; }
+
+  /* === TARJETAS PARA IMPRIMIR === */
+  /* Cada tarjeta = 10cm × 5cm (formato para bolsos) */
+  .print-area { display: none; }
+  .tarjeta {
+    width: 10cm;
+    height: 5cm;
+    display: flex;
+    flex-direction: row;
+    border: 1px dashed #ccc;
+    overflow: hidden;
+    page-break-after: always;
+    background: white;
+  }
+  .tarjeta .qr-side {
+    width: 5cm;
+    height: 5cm;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.3cm;
+  }
+  .tarjeta .qr-side img {
+    width: 4.5cm;
+    height: 4.5cm;
+    object-fit: contain;
+  }
+  .tarjeta .img-side {
+    width: 5cm;
+    height: 5cm;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.3cm;
+    flex-direction: column;
+  }
+  .tarjeta .img-side .cat-img {
+    width: 3.5cm;
+    height: 3.5cm;
+    object-fit: cover;
+    border-radius: 0.3cm;
+  }
+  .tarjeta .img-side .cat-label {
+    font-size: 9px;
+    font-weight: 700;
+    color: #333;
+    margin-top: 0.2cm;
+    text-align: center;
+  }
+
+  @media print {
+    body { background: white; padding: 0; margin: 0; }
+    h1, p, button, #status, .screen-only { display: none !important; }
+    .print-area { display: block; }
+    .tarjeta { border: none; }
+    @page { size: 10cm 5cm; margin: 0; }
+  }
 </style>
 </head>
 <body>
 <h1>🤖 Crear 70 Proveedores Médicos</h1>
-<p style="text-align:center; color:#A9B6CB;">Asegúrate de estar logueada como admin (info@dimarclub.com) antes de ejecutar</p>
+<p class="screen-only" style="text-align:center; color:#A9B6CB;">Asegúrate de estar logueada como admin (info@dimarclub.com) antes de ejecutar</p>
 <button onclick="createAll()" id="btn">Crear 70 Proveedores</button>
 <div id="status">Listo para ejecutar. Click en el botón arriba.</div>
-<div class="card-grid" id="cards"></div>
+<div class="screen-only" id="print-btn-area" style="display:none; text-align:center; margin-top:20px;">
+  <button onclick="window.print()" style="background:#F5A623;">🖨️ Imprimir tarjetas (10cm × 5cm)</button>
+</div>
+
+<!-- Área de impresión (solo visible al imprimir) -->
+<div class="print-area" id="print-area"></div>
 
 <script>
 const CATEGORIAS = [
@@ -41,8 +96,8 @@ const CATEGORIAS = [
   { nombre: 'Veterinaria', imagen: 'veterinaria.png', frase: 'veterinario mascotas' },
 ]
 
-const NOMBRES = ['Ana','Carlos','María','José','Lucía','Pedro','Sofía','Diego','Carmen','Luis','Patricia','Andrés','Gabriela','Fernando','Valeria','Roberto','Elena','Javier','Daniela','Manuel','Camila','Ricardo','Isabel','Esteban','Paula','Tomás','Adriana','Sebastián','Mónica','Felipe','Carolina','Raúl','Verónica','Óscar','Ximena','Andrea','Bruno','Clara','Gonzalo','Hilda','Iván','Juliana','Kevin','Lorena','Mateo','Natalia','Paola','Renata','Santiago','Tania','Victoria','William','Yolanda','Zoila','Álvaro','Beatriz','César','Débora','Emilio','Fabiola','Germán','Helena','Ignacio','Daniela','Paola','Sara','Viviana','Wilma','Zaida']
-const APELLIDOS = ['García','López','Martínez','Rodríguez','González','Pérez','Sánchez','Ramírez','Torres','Flores','Vargas','Castro','Ortiz','Romero','Herrera','Mendoza','Suárez','Cárdenas','Moreno','Jiménez','Vélez','Paredes','Tinoco','Salazar','Cevallos','Mora','Acosta','Bravo','Caicedo','Dávila','Espinosa','Fierro','Guerra','Jaramillo','Lara','Maldonado','Naranjo','Ochoa','Ramos','Sandoval','Valdivieso','Zambrano','Andrade','Cabrera','Delgado','Estrella','Gualán','Intriago','Loor','Mantilla','Orellana','Pilamunga','Rivadeneira','Sarango','Vinueza','Yaguache','Quevedo','Toapanta','Uquillas','Bravo','Cañar','Paute','Babahoyo','Quevedo','Vinces','Babahoyo','Chone','Manta','Portoviejo']
+const NOMBRES = ['Ana','Carlos','María','José','Lucía','Pedro','Sofía','Diego','Carmen','Luis','Patricia','Andrés','Gabriela','Fernando','Valeria','Roberto','Elena','Javier','Daniela','Manuel','Camila','Ricardo','Isabel','Esteban','Paula','Tomás','Adriana','Sebastián','Mónica','Felipe','Carolina','Raúl','Verónica','Óscar','Ximena','Andrea','Bruno','Clara','Gonzalo','Hilda','Iván','Juliana','Kevin','Lorena','Mateo','Natalia','Paola','Renata','Santiago','Tania','Victoria','William','Yolanda','Zoila','Álvaro','Beatriz','César','Débora','Emilio','Fabiola','Germán','Helena','Ignacio','Sara','Viviana','Wilma','Zaida','Mateo']
+const APELLIDOS = ['García','López','Martínez','Rodríguez','González','Pérez','Sánchez','Ramírez','Torres','Flores','Vargas','Castro','Ortiz','Romero','Herrera','Mendoza','Suárez','Cárdenas','Moreno','Jiménez','Vélez','Paredes','Tinoco','Salazar','Cevallos','Mora','Acosta','Bravo','Caicedo','Dávila','Espinosa','Fierro','Guerra','Jaramillo','Lara','Maldonado','Naranjo','Ochoa','Ramos','Sandoval','Valdivieso','Zambrano','Andrade','Cabrera','Delgado','Estrella','Gualán','Intriago','Loor','Mantilla','Orellana','Rivadeneira','Sarango','Vinueza','Yaguache','Quevedo','Toapanta','Uquillas','Bravo','Cañar','Paute','Babahoyo','Quevedo','Vinces','Chone','Manta','Portoviejo','Pelileo','Pillaro']
 
 const CITY = 'Santo Domingo'
 
@@ -82,7 +137,8 @@ function generateUsers() {
 async function createAll() {
   const btn = document.getElementById('btn')
   const status = document.getElementById('status')
-  const cards = document.getElementById('cards')
+  const printArea = document.getElementById('print-area')
+  const printBtnArea = document.getElementById('print-btn-area')
   btn.disabled = true
   btn.textContent = 'Creando...'
   status.innerHTML = '<span class="ok">Generando lista de 70 proveedores...</span>'
@@ -90,7 +146,6 @@ async function createAll() {
   const users = generateUsers()
   status.innerHTML += `<br>📋 ${users.length} proveedores listos para crear`
 
-  // Enviar en lotes de 10 para no saturar
   const allResults = []
   for (let i = 0; i < users.length; i += 10) {
     const batch = users.slice(i, i + 10)
@@ -107,7 +162,6 @@ async function createAll() {
       const data = await res.json()
       if (data.ok) {
         status.innerHTML += `<br><span class="ok">✅ Lote ${i / 10 + 1}: ${data.created} creados, ${data.failed} fallidos</span>`
-        // Combinar resultados con metadata
         data.results.forEach((r, j) => {
           if (r.success) {
             allResults.push({ ...r, ...batchMeta[j] })
@@ -119,32 +173,37 @@ async function createAll() {
     } catch (err) {
       status.innerHTML += `<br><span class="err">❌ Error de red: ${err}</span>`
     }
-    // Pequeña pausa entre lotes
     await new Promise(r => setTimeout(r, 500))
   }
 
   const totalCreated = allResults.length
   status.innerHTML += `<br><br><span class="ok">🎉 TOTAL: ${totalCreated} proveedores creados exitosamente</span>`
 
-  // Generar cards con QR
-  status.innerHTML += `<br>📄 Generando cards con QR...`
+  // Generar tarjetas de impresión (10cm × 5cm)
+  status.innerHTML += `<br>📄 Generando tarjetas para imprimir (10cm × 5cm)...`
   let html = ''
   for (const r of allResults) {
     const storeUrl = `https://dimarclub.com/proveedor/${r.id}`
-    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(storeUrl)}`
-    html += `<div class="card">
-      <img src="https://dimarclub.com/categorias-medicas/${r._imagen}" alt="${r._categoria}" onerror="this.style.display='none'">
-      <span class="badge">${r._categoria}</span>
-      <h3>${r.email.split('@')[0]}</h3>
-      <p>${r._categoria}</p>
-      <img class="qr" src="${qrUrl}" alt="QR">
-      <p style="color:#00D4AA;">Escanea para ver</p>
+    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${encodeURIComponent(storeUrl)}`
+    const imgUrl = `https://dimarclub.com/categorias-medicas/${r._imagen}`
+    html += `<div class="tarjeta">
+      <div class="qr-side">
+        <img src="${qrUrl}" alt="QR">
+      </div>
+      <div class="img-side">
+        <img class="cat-img" src="${imgUrl}" alt="${r._categoria}">
+        <div class="cat-label">${r._categoria}</div>
+      </div>
     </div>`
   }
-  cards.innerHTML = html
+  printArea.innerHTML = html
+
+  // Mostrar botón de impresión
+  printBtnArea.style.display = 'block'
 
   btn.textContent = '¡Completado!'
-  status.innerHTML += `<br><br><span class="ok">✅ Cards generados abajo. Puedes tomar screenshots o imprimir la página.</span>`
+  status.innerHTML += `<br><br><span class="ok">✅ Tarjetas listas. Click en "Imprimir tarjetas" para enviar a impresión.</span>`
+  status.innerHTML += `<br><span class="ok">📐 Cada tarjeta mide 10cm × 5cm (QR a la izquierda 5cm, imagen a la derecha 5cm)</span>`
 }
 </script>
 </body>
