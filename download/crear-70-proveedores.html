@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Crear 70 Proveedores Médicos — Dimarclub</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #0B1120; color: #F5F7FB; padding: 20px; max-width: 900px; margin: 0 auto; }
+  h1 { color: #00D4AA; text-align: center; }
+  #status { background: #15203A; border-radius: 12px; padding: 20px; margin: 20px 0; min-height: 200px; font-size: 14px; }
+  .ok { color: #00D4AA; }
+  .err { color: #F43F5E; }
+  button { background: #00D4AA; color: #0B1120; border: none; padding: 14px 40px; border-radius: 8px; font-size: 16px; font-weight: 700; cursor: pointer; display: block; margin: 0 auto; }
+  button:disabled { opacity: 0.5; cursor: wait; }
+  .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 20px; }
+  .card { background: #15203A; border-radius: 8px; padding: 12px; text-align: center; }
+  .card img { width: 60px; height: 60px; border-radius: 50%; object-fit: cover; }
+  .card .qr { width: 120px; height: 120px; border-radius: 0; margin: 8px 0; }
+  .card h3 { font-size: 12px; margin: 4px 0; }
+  .card p { font-size: 10px; color: #A9B6CB; margin: 2px 0; }
+  .badge { background: #00D4AA; color: #0B1120; padding: 2px 6px; border-radius: 999px; font-size: 9px; font-weight: 700; }
+</style>
+</head>
+<body>
+<h1>🤖 Crear 70 Proveedores Médicos</h1>
+<p style="text-align:center; color:#A9B6CB;">Asegúrate de estar logueada como admin (info@dimarclub.com) antes de ejecutar</p>
+<button onclick="createAll()" id="btn">Crear 70 Proveedores</button>
+<div id="status">Listo para ejecutar. Click en el botón arriba.</div>
+<div class="card-grid" id="cards"></div>
+
+<script>
+const CATEGORIAS = [
+  { nombre: 'Odontología', imagen: 'odontologia.png', frase: 'dentista odontología' },
+  { nombre: 'Cardiología', imagen: 'cardiologia.png', frase: 'cardiólogo corazón' },
+  { nombre: 'Dermatología', imagen: 'dermatologia.png', frase: 'dermatólogo piel' },
+  { nombre: 'Pediatría', imagen: 'pediatria.png', frase: 'pediatra niños' },
+  { nombre: 'Ginecología', imagen: 'ginecologia.png', frase: 'ginecólogo mujer' },
+  { nombre: 'Oftalmología', imagen: 'oftalmologia.png', frase: 'oftalmólogo ojos' },
+  { nombre: 'Nutrición', imagen: 'nutricion.png', frase: 'nutricionista dieta' },
+  { nombre: 'Psicología', imagen: 'psicologia.png', frase: 'psicólogo terapia' },
+  { nombre: 'Fisioterapia', imagen: 'fisioterapia.png', frase: 'fisioterapeuta rehabilitación' },
+  { nombre: 'Veterinaria', imagen: 'veterinaria.png', frase: 'veterinario mascotas' },
+]
+
+const NOMBRES = ['Ana','Carlos','María','José','Lucía','Pedro','Sofía','Diego','Carmen','Luis','Patricia','Andrés','Gabriela','Fernando','Valeria','Roberto','Elena','Javier','Daniela','Manuel','Camila','Ricardo','Isabel','Esteban','Paula','Tomás','Adriana','Sebastián','Mónica','Felipe','Carolina','Raúl','Verónica','Óscar','Ximena','Andrea','Bruno','Clara','Gonzalo','Hilda','Iván','Juliana','Kevin','Lorena','Mateo','Natalia','Paola','Renata','Santiago','Tania','Victoria','William','Yolanda','Zoila','Álvaro','Beatriz','César','Débora','Emilio','Fabiola','Germán','Helena','Ignacio','Daniela','Paola','Sara','Viviana','Wilma','Zaida']
+const APELLIDOS = ['García','López','Martínez','Rodríguez','González','Pérez','Sánchez','Ramírez','Torres','Flores','Vargas','Castro','Ortiz','Romero','Herrera','Mendoza','Suárez','Cárdenas','Moreno','Jiménez','Vélez','Paredes','Tinoco','Salazar','Cevallos','Mora','Acosta','Bravo','Caicedo','Dávila','Espinosa','Fierro','Guerra','Jaramillo','Lara','Maldonado','Naranjo','Ochoa','Ramos','Sandoval','Valdivieso','Zambrano','Andrade','Cabrera','Delgado','Estrella','Gualán','Intriago','Loor','Mantilla','Orellana','Pilamunga','Rivadeneira','Sarango','Vinueza','Yaguache','Quevedo','Toapanta','Uquillas','Bravo','Cañar','Paute','Babahoyo','Quevedo','Vinces','Babahoyo','Chone','Manta','Portoviejo']
+
+const CITY = 'Santo Domingo'
+
+function generateUsers() {
+  const users = []
+  let idx = 0
+  for (const cat of CATEGORIAS) {
+    for (let i = 0; i < 7; i++) {
+      const nombre = NOMBRES[idx % NOMBRES.length]
+      const apellido = APELLIDOS[(idx * 3) % APELLIDOS.length]
+      idx++
+      users.push({
+        name: `Dr(a). ${nombre} ${apellido}`,
+        email: `${nombre.toLowerCase()}.${apellido.toLowerCase()}${i}@dimarclub.com`,
+        password: 'dimar123',
+        phone: `099${Math.floor(1000000 + Math.random() * 8999999)}`,
+        city: CITY,
+        companyName: `Clínica ${nombre} ${apellido}`,
+        category: 'Salud y Bienestar',
+        address: `${CITY}, Ecuador`,
+        branchName: 'Matriz',
+        branchCity: CITY,
+        branchAddress: `${CITY}, Ecuador`,
+        phrases: [
+          `${cat.frase} en ${CITY}`,
+          `clínica ${cat.nombre.toLowerCase()} en ${CITY}`,
+          `${cat.frase} consulta médica`,
+        ],
+        _categoria: cat.nombre,
+        _imagen: cat.imagen,
+      })
+    }
+  }
+  return users
+}
+
+async function createAll() {
+  const btn = document.getElementById('btn')
+  const status = document.getElementById('status')
+  const cards = document.getElementById('cards')
+  btn.disabled = true
+  btn.textContent = 'Creando...'
+  status.innerHTML = '<span class="ok">Generando lista de 70 proveedores...</span>'
+
+  const users = generateUsers()
+  status.innerHTML += `<br>📋 ${users.length} proveedores listos para crear`
+
+  // Enviar en lotes de 10 para no saturar
+  const allResults = []
+  for (let i = 0; i < users.length; i += 10) {
+    const batch = users.slice(i, i + 10)
+    const batchMeta = batch.map(u => ({ _categoria: u._categoria, _imagen: u._imagen }))
+    const cleanBatch = batch.map(({ _categoria, _imagen, ...rest }) => rest)
+
+    status.innerHTML += `<br>⏳ Enviando lote ${i / 10 + 1}/${Math.ceil(users.length / 10)}...`
+    try {
+      const res = await fetch('/api/admin/bulk-users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ users: cleanBatch }),
+      })
+      const data = await res.json()
+      if (data.ok) {
+        status.innerHTML += `<br><span class="ok">✅ Lote ${i / 10 + 1}: ${data.created} creados, ${data.failed} fallidos</span>`
+        // Combinar resultados con metadata
+        data.results.forEach((r, j) => {
+          if (r.success) {
+            allResults.push({ ...r, ...batchMeta[j] })
+          }
+        })
+      } else {
+        status.innerHTML += `<br><span class="err">❌ Error: ${data.error}</span>`
+      }
+    } catch (err) {
+      status.innerHTML += `<br><span class="err">❌ Error de red: ${err}</span>`
+    }
+    // Pequeña pausa entre lotes
+    await new Promise(r => setTimeout(r, 500))
+  }
+
+  const totalCreated = allResults.length
+  status.innerHTML += `<br><br><span class="ok">🎉 TOTAL: ${totalCreated} proveedores creados exitosamente</span>`
+
+  // Generar cards con QR
+  status.innerHTML += `<br>📄 Generando cards con QR...`
+  let html = ''
+  for (const r of allResults) {
+    const storeUrl = `https://dimarclub.com/proveedor/${r.id}`
+    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(storeUrl)}`
+    html += `<div class="card">
+      <img src="https://dimarclub.com/categorias-medicas/${r._imagen}" alt="${r._categoria}" onerror="this.style.display='none'">
+      <span class="badge">${r._categoria}</span>
+      <h3>${r.email.split('@')[0]}</h3>
+      <p>${r._categoria}</p>
+      <img class="qr" src="${qrUrl}" alt="QR">
+      <p style="color:#00D4AA;">Escanea para ver</p>
+    </div>`
+  }
+  cards.innerHTML = html
+
+  btn.textContent = '¡Completado!'
+  status.innerHTML += `<br><br><span class="ok">✅ Cards generados abajo. Puedes tomar screenshots o imprimir la página.</span>`
+}
+</script>
+</body>
+</html>
