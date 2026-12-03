@@ -180,7 +180,8 @@ function LoginDialogBody({
       phone: '',
       city: '',
       password: '',
-      sponsorCode: '',
+      // Auto-leer ?ref= de la URL (mismo formato que Dima y el backoffice)
+      sponsorCode: typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('ref') || '') : '',
       role: defaultRole,
       companyName: '',
       category: 'Bazar',

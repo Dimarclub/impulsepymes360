@@ -1725,7 +1725,14 @@ function UserRegisterModal({ onClose, onSuccess }: { onClose: () => void; onSucc
   const [password, setPassword] = useState('')
   const [phone, setPhone] = useState('')
   const [city, setCity] = useState('')
-  const [sponsorCode, setSponsorCode] = useState('')
+  // Auto-leer ?ref= de la URL (mismo formato que el backoffice)
+  const [sponsorCode, setSponsorCode] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search)
+      return params.get('ref') || ''
+    }
+    return ''
+  })
   const [plan, setPlan] = useState<'FREE' | 'PLUS'>('FREE')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
