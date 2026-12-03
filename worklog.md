@@ -2575,3 +2575,44 @@ Work Log:
 
 Stage Summary:
 - Hero compacto en una sola línea con título "Hola, soy Dima 🤖" + micrófono 48px inline con el buscador. ResultCards muestran WhatsApp verde + teléfono + dirección visibles directamente (sin botón "Ver detalles"). Sección "Proveedores destacados" con cards Premium (badge gold) aparece debajo de los resultados o por defecto cuando no hay búsqueda. Nuevo endpoint `/api/dima/featured` alimenta esta sección. Orden final: Hero → Results → HowItWorks (condicional) → DimaPlusCTA → Footer. Lint limpio.
+
+---
+Task ID: 50-unified-register
+Agent: full-stack-developer (Unified Register Form)
+Task: Unificar formularios de registro de Dima + portal en uno solo con 3 opciones rápidas.
+
+Work Log:
+- Leí los 2 formularios existentes:
+  * `src/app/dima/dima-app.tsx` `UserRegisterModal` (líneas 1721-1882): solo 2 planes (Free/Plus) + datos básicos (name, email, password, phone, city, sponsorCode). Sin campos de proveedor.
+  * `src/components/dimar/auth/login-dialog.tsx` `RegisterForm` (líneas 57-354): 5 roles (CLIENT/AFFILIATE/SUPPLIER/COURIER/PARTNER) con campos condicionales por rol (companyName, category, branches, phrases, vehicleType, zone, contributionAmount).
+- Confirmé que ambos usan el mismo endpoint `POST /api/auth/register` y leen `?ref=` de la URL para el sponsorCode.
+- Reemplacé el `UserRegisterModal` (líneas 1721-1882, 162 líneas) por una nueva versión unificada (~388 líneas, líneas 1721-2108) con:
+  * **3 opciones rápidas (cards visuales)** en vez de 5 radios:
+    - 🛍️ Cliente / Afiliado (rol CLIENT) — ShoppingBag icon, sin campos extra.
+    - 🏪 Proveedor (rol SUPPLIER) — Store icon, muestra campos condicionales.
+    - 💎 Dima Plus (rol CLIENT + auto-subscribe a PLUS) — Sparkles icon + badge "$20/mes", gradient emerald background.
+  * **Datos personales siempre visibles**: nombre, email, contraseña (min 6), teléfono, ciudad (con asterisco si elige Proveedor), código de referido (auto-rellenado de `?ref=`).
+  * **Campos SUPPLIER condicionales** (solo si elige Proveedor): companyName, categoría (select con 10 opciones SUPPLIER_CATEGORIES), sucursal principal (nombre, ciudad, dirección, teléfono), 5 frases de posicionamiento.
+  * **Card destacada Dima Plus** (solo si elige Plus): explicación "$20/mes se invierten al 5% compuesto + red de afiliados de 3 niveles (N1 $4, N2 $1, N3 $0.50 por cada signup)".
+  * **Botón dinámico**: "Crear cuenta (Gratis)" / "Crear cuenta de Proveedor" / "Suscribirme a Dima Plus ($20/mes)".
+  * **Header sticky** con icono UserPlus + título "Crear cuenta" + subtítulo.
+  * **Modal scrollable** con maxHeight 92vh, overflow auto.
+- Lógica de submit (`submit()` async):
+  * Valida name, email (regex), password (min 6), y si es SUPPLIER también companyName y city.
+  * Construye payload según rol: CLIENT solo datos básicos; SUPPLIER añade companyName, category, branches[] (si hay), phrases[] (si hay no vacías).
+  * POST a `/api/auth/register` con el rol correcto.
+  * Si eligió Dima Plus (accountType === 'PLUS'):
+    - Hace `signIn('credentials', { email, password, redirect: false })` para establecer sesión (porque `/api/dima/subscribe` requiere `requireSession`).
+    - Si el login fue exitoso, POST a `/api/dima/subscribe` con `{ plan: 'PLUS', billingCycle: 'MONTHLY', referredBy: sponsorCode }`.
+    - Ambos pasos envueltos en try/catch con `.catch(() => {})` para no bloquear el flujo si falla — el usuario puede loguearse y suscribirse después.
+  * `toast.success` + `onSuccess()` (que abre el LoginModal).
+- Reutilicé el const module-level `SUPPLIER_CATEGORIES` (definido en línea 2168 del nuevo archivo, fuera de la función pero accesible por closure).
+- Sin useEffect con setState síncrono: el estado se inicializa fresco cada vez que el modal se monta (condicional `{userRegisterOpen && <UserRegisterModal .../>}`), incluyendo el sponsorCode con `useState(() => window.location.search...)` lazy initializer. Respeta la regla `react-hooks/set-state-in-effect`.
+- Mantuve el dark theme de Dima usando la paleta `C` existente (bg #15203A, card2 #1A2647, border #243352, emerald #00D4AA, text #E8EDF5, etc.).
+- Iconos usados (todos ya importados en dima-app.tsx): ShoppingBag, Store, Sparkles, Building2, Search, CheckCircle2, Send, UserPlus, X, Loader2.
+- No toqué `src/components/dimar/auth/login-dialog.tsx` (LoginDialog del portal queda como estaba, con sus 5 roles completos).
+- No toqué `src/app/dima/dima-app.tsx` `RegisterSupplierDialogBody` (el modal "Quiero promocionar mi empresa" sigue funcionando para proveedores que vienen del CTA del hero).
+- Verificación: `bun run lint` → exit code 0, 0 errors, 0 warnings.
+
+Stage Summary:
+- Unificado el formulario de registro de Dima con las 3 opciones rápidas que la dueña pidió: Cliente/Afiliado, Proveedor, Dima Plus. Ahora el modal de Dima tiene los mismos campos condicionales (empresa, categoría, sucursal, frases) que el LoginDialog del portal, pero presentados como 3 cards visuales en lugar de 5 radios. El flujo de auto-subscribe a Dima Plus ahora hace signIn automático + POST /api/dima/subscribe (antes solo hacía el POST sin sesión y silenciosamente fallaba). Archivo modificado: `src/app/dima/dima-app.tsx` (reemplazo de 162 líneas por 388 líneas, líneas 1721-2108). Lint limpio. Sin useEffect+setState. Paleta oscura y patrones existentes respetados.

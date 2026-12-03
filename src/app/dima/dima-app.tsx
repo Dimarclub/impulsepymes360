@@ -1718,14 +1718,20 @@ function LoginModal({ onClose, onLoginSuccess }: { onClose: () => void; onLoginS
   )
 }
 
-// ============ USER REGISTER MODAL ============
+// ============ USER REGISTER MODAL (unificado con portal) ============
+// 3 opciones rápidas: Cliente/Afiliado, Proveedor, Dima Plus.
+// Usa el mismo endpoint que LoginDialog del portal: POST /api/auth/register.
+// Si elige Dima Plus → auto-login + POST /api/dima/subscribe (plan=PLUS).
 function UserRegisterModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: () => void }) {
+  // 1. Tipo de cuenta (3 opciones rápidas)
+  const [accountType, setAccountType] = useState<'CLIENT' | 'SUPPLIER' | 'PLUS'>('CLIENT')
+  // 2. Datos personales (siempre visibles)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [phone, setPhone] = useState('')
   const [city, setCity] = useState('')
-  // Auto-leer ?ref= de la URL (mismo formato que el backoffice)
+  // Auto-leer ?ref= de la URL (mismo formato que LoginDialog del portal)
   const [sponsorCode, setSponsorCode] = useState(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search)
@@ -1733,47 +1739,120 @@ function UserRegisterModal({ onClose, onSuccess }: { onClose: () => void; onSucc
     }
     return ''
   })
-  const [plan, setPlan] = useState<'FREE' | 'PLUS'>('FREE')
+  // 3. Campos SUPPLIER (condicionales)
+  const [companyName, setCompanyName] = useState('')
+  const [category, setCategory] = useState<string>('Bazar')
+  const [branchName, setBranchName] = useState('')
+  const [branchCity, setBranchCity] = useState('')
+  const [branchAddress, setBranchAddress] = useState('')
+  const [branchPhone, setBranchPhone] = useState('')
+  const [phrases, setPhrases] = useState<string[]>(['', '', '', '', ''])
+
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const inputStyle: React.CSSProperties = {
+    width: '100%', height: 40, padding: '0 12px', borderRadius: 8,
+    background: C.card2, border: `1px solid ${C.border}`, color: C.text,
+    fontSize: 14, outline: 'none',
+  }
+  const labelStyle: React.CSSProperties = {
+    display: 'block', fontSize: 12, color: C.textDim, marginBottom: 4,
+  }
+
+  const setPhrase = (i: number, v: string) => {
+    setPhrases((prev) => prev.map((p, idx) => (idx === i ? v : p)))
+  }
+
+  const isSupplier = accountType === 'SUPPLIER'
+  const isPlus = accountType === 'PLUS'
+
   const submit = async () => {
-    if (!name.trim()) return setError('Tu nombre es obligatorio')
-    if (!email.trim()) return setError('Email es obligatorio')
-    if (password.length < 6) return setError('La contraseña debe tener al menos 6 caracteres')
-    setLoading(true)
     setError(null)
+    if (!name.trim()) return setError('Tu nombre es obligatorio')
+    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      return setError('Email inválido')
+    }
+    if (password.length < 6) return setError('La contraseña debe tener al menos 6 caracteres')
+
+    const role: 'CLIENT' | 'SUPPLIER' = isSupplier ? 'SUPPLIER' : 'CLIENT'
+
+    if (isSupplier) {
+      if (!companyName.trim()) return setError('El nombre de la empresa es obligatorio')
+      if (!city.trim()) return setError('La ciudad es obligatoria para el proveedor')
+    }
+
+    setLoading(true)
     try {
-      // 1. Crear cuenta
+      const payload: Record<string, unknown> = {
+        name: name.trim(),
+        email: email.trim().toLowerCase(),
+        password,
+        role,
+        phone: phone.trim() || undefined,
+        city: city.trim() || undefined,
+        sponsorCode: sponsorCode.trim() || undefined,
+      }
+
+      if (isSupplier) {
+        payload.companyName = companyName.trim()
+        payload.category = category
+        const branches: Array<{
+          name: string
+          city: string
+          address: string
+          phone: string | null
+          isMain: boolean
+        }> = []
+        if (branchName.trim() || branchAddress.trim()) {
+          branches.push({
+            name: branchName.trim() || 'Matriz',
+            city: branchCity.trim() || city.trim(),
+            address: branchAddress.trim() || 'Por completar',
+            phone: branchPhone.trim() || phone.trim() || null,
+            isMain: true,
+          })
+        }
+        if (branches.length > 0) payload.branches = branches
+        const filteredPhrases = phrases.map((p) => p.trim()).filter(Boolean)
+        if (filteredPhrases.length > 0) payload.phrases = filteredPhrases
+      }
+
+      // 1. Crear cuenta (mismo endpoint que LoginDialog del portal)
       const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: name.trim(),
-          email: email.trim().toLowerCase(),
-          password,
-          role: 'CLIENT',
-          phone: phone.trim() || undefined,
-          city: city.trim() || undefined,
-          sponsorCode: sponsorCode.trim() || undefined,
-        }),
+        body: JSON.stringify(payload),
       })
       const d = await res.json()
       if (!res.ok || d.error) {
         throw new Error(d?.error || 'Error al crear la cuenta')
       }
 
-      // 2. Si eligió Plus, suscribir automáticamente
-      if (plan === 'PLUS') {
-        await fetch('/api/dima/subscribe', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            plan: 'PLUS',
-            billingCycle: 'MONTHLY',
-            referredBy: sponsorCode.trim() || undefined,
-          }),
-        }).catch(() => {}) // no bloquear si falla
+      // 2. Si eligió Dima Plus → auto-login + POST /api/dima/subscribe (plan=PLUS)
+      //    /api/dima/subscribe requiere sesión (requireSession), por eso hacemos
+      //    signIn('credentials') justo después de crear la cuenta.
+      if (isPlus) {
+        try {
+          const signRes = await signIn('credentials', {
+            email: email.trim().toLowerCase(),
+            password,
+            redirect: false,
+          })
+          if (signRes && !signRes.error) {
+            await fetch('/api/dima/subscribe', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                plan: 'PLUS',
+                billingCycle: 'MONTHLY',
+                referredBy: sponsorCode.trim() || undefined,
+              }),
+            }).catch(() => {}) // no bloquear si la suscripción falla
+          }
+        } catch {
+          // no bloquear si el auto-login falla — el usuario podrá loguearse y suscribirse después
+        }
       }
 
       toast.success('¡Cuenta creada! Inicia sesión para continuar.')
@@ -1785,91 +1864,238 @@ function UserRegisterModal({ onClose, onSuccess }: { onClose: () => void; onSucc
     }
   }
 
+  const buttonLabel = loading
+    ? 'Creando cuenta…'
+    : isSupplier
+      ? 'Crear cuenta de Proveedor'
+      : isPlus
+        ? 'Suscribirme a Dima Plus ($20/mes)'
+        : 'Crear cuenta (Gratis)'
+
+  const accountTypeCard = (
+    selected: boolean,
+    icon: React.ReactNode,
+    title: string,
+    subtitle: string,
+    badge?: string,
+    onClick: () => void,
+  ) => (
+    <button
+      type="button"
+      onClick={onClick}
+      style={{
+        display: 'flex', alignItems: 'center', gap: 10,
+        background: selected
+          ? (isPlus ? `linear-gradient(135deg, ${C.emerald}22 0%, ${C.emeraldDark}11 100%)` : C.card2)
+          : 'transparent',
+        border: `1px solid ${selected ? C.emerald : C.border}`,
+        borderRadius: 10, padding: 12, cursor: 'pointer', textAlign: 'left',
+        boxShadow: selected && isPlus ? `0 4px 14px ${C.emerald}22` : 'none',
+        transition: 'all 0.15s ease',
+      }}
+    >
+      <div style={{
+        width: 32, height: 32, borderRadius: 8, flexShrink: 0,
+        background: selected ? C.emerald : C.border,
+        color: selected ? '#0B1120' : C.textDim,
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+      }}>
+        {icon}
+      </div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: 14, fontWeight: 700, color: C.text, display: 'flex', alignItems: 'center', gap: 6 }}>
+          {title}
+          {badge && (
+            <span style={{ fontSize: 11, color: C.emerald, fontWeight: 800 }}>{badge}</span>
+          )}
+        </div>
+        <div style={{ fontSize: 11, color: C.textDim, marginTop: 2, lineHeight: 1.35 }}>{subtitle}</div>
+      </div>
+      {selected && <CheckCircle2 size={18} color={C.emerald} style={{ flexShrink: 0 }} />}
+    </button>
+  )
+
   return (
-    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, overflowY: 'auto' }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 16, maxWidth: 480, width: '100%', padding: 24, margin: 'auto 0' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-          <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <UserPlus size={18} color={C.emerald} /> Crear cuenta
-          </h3>
-          <button onClick={onClose} style={{ background: C.card2, border: `1px solid ${C.border}`, color: C.text, width: 32, height: 32, borderRadius: 8, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', zIndex: 100, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: 16, overflowY: 'auto' }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 16, maxWidth: 520, width: '100%', maxHeight: '92vh', overflow: 'auto', margin: 'auto 0' }}>
+        {/* Header */}
+        <div style={{ position: 'sticky', top: 0, background: C.card, borderBottom: `1px solid ${C.border}`, padding: '16px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 2 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ width: 36, height: 36, borderRadius: 10, background: C.emerald, color: '#0B1120', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <UserPlus size={18} />
+            </div>
+            <div>
+              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>Crear cuenta</h3>
+              <p style={{ margin: 0, fontSize: 12, color: C.textDim }}>Únete a Dima y empieza a buscar, ahorrar y ganar</p>
+            </div>
+          </div>
+          <button onClick={onClose} aria-label="Cerrar" style={{ background: C.card2, border: `1px solid ${C.border}`, color: C.text, width: 32, height: 32, borderRadius: 8, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <X size={16} />
           </button>
         </div>
-        <p style={{ color: C.textDim, fontSize: 13, marginBottom: 16 }}>
-          Únete a Dima y empieza a buscar, ahorrar y ganar.
-        </p>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {/* Plan selector */}
+
+        <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {/* 1. Tipo de cuenta (3 cards visuales) */}
           <div>
-            <label style={{ display: 'block', fontSize: 12, color: C.textDim, marginBottom: 6 }}>Elige tu plan</label>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              <button
-                type="button"
-                onClick={() => setPlan('FREE')}
-                style={{
-                  background: plan === 'FREE' ? C.card2 : 'transparent',
-                  border: `1px solid ${plan === 'FREE' ? C.emerald : C.border}`,
-                  borderRadius: 8, padding: 12, cursor: 'pointer', textAlign: 'left',
-                }}
-              >
-                <div style={{ fontSize: 14, fontWeight: 700, color: C.text }}>Dima Free</div>
-                <div style={{ fontSize: 18, fontWeight: 800, color: C.emerald }}>$0/mes</div>
-                <div style={{ fontSize: 11, color: C.textDim, marginTop: 4 }}>Búsquedas libres</div>
-              </button>
-              <button
-                type="button"
-                onClick={() => setPlan('PLUS')}
-                style={{
-                  background: plan === 'PLUS' ? C.card2 : 'transparent',
-                  border: `1px solid ${plan === 'PLUS' ? C.emerald : C.border}`,
-                  borderRadius: 8, padding: 12, cursor: 'pointer', textAlign: 'left',
-                }}
-              >
-                <div style={{ fontSize: 14, fontWeight: 700, color: C.text }}>Dima Plus</div>
-                <div style={{ fontSize: 18, fontWeight: 800, color: C.emerald }}>$20/mes</div>
-                <div style={{ fontSize: 11, color: C.textDim, marginTop: 4 }}>+ Aporte de capital + red de afiliados</div>
-              </button>
+            <label style={labelStyle}>Tipo de cuenta</label>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {accountTypeCard(
+                accountType === 'CLIENT',
+                <ShoppingBag size={16} />,
+                'Cliente / Afiliado',
+                'Compra, recomienda y gana comisiones — rápido, sin campos extra',
+                undefined,
+                () => setAccountType('CLIENT'),
+              )}
+              {accountTypeCard(
+                accountType === 'SUPPLIER',
+                <Store size={16} />,
+                'Proveedor',
+                'Vende en marketplace con sucursales + frases en Dima',
+                undefined,
+                () => setAccountType('SUPPLIER'),
+              )}
+              {accountTypeCard(
+                accountType === 'PLUS',
+                <Sparkles size={16} />,
+                'Dima Plus',
+                'Como Cliente + aporte de capital y red de afiliados (3 niveles)',
+                '$20/mes',
+                () => setAccountType('PLUS'),
+              )}
             </div>
           </div>
-          {/* Datos */}
+
+          {/* 2. Datos personales (siempre visibles) */}
           <div>
-            <label style={{ display: 'block', fontSize: 12, color: C.textDim, marginBottom: 4 }}>Nombre completo *</label>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Juan Pérez" style={{ width: '100%', height: 40, padding: '0 12px', borderRadius: 8, background: C.card2, border: `1px solid ${C.border}`, color: C.text, fontSize: 14, outline: 'none' }} />
+            <label style={labelStyle}>Nombre completo *</label>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej: María Pérez" style={inputStyle} />
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: 12, color: C.textDim, marginBottom: 4 }}>Email *</label>
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="tucorreo@dominio.com" style={{ width: '100%', height: 40, padding: '0 12px', borderRadius: 8, background: C.card2, border: `1px solid ${C.border}`, color: C.text, fontSize: 14, outline: 'none' }} />
+            <label style={labelStyle}>Email *</label>
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="tucorreo@dominio.com" style={inputStyle} />
+          </div>
+          <div>
+            <label style={labelStyle}>Contraseña *</label>
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Mínimo 6 caracteres" style={inputStyle} />
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             <div>
-              <label style={{ display: 'block', fontSize: 12, color: C.textDim, marginBottom: 4 }}>Teléfono</label>
-              <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="099 123 4567" style={{ width: '100%', height: 40, padding: '0 12px', borderRadius: 8, background: C.card2, border: `1px solid ${C.border}`, color: C.text, fontSize: 14, outline: 'none' }} />
+              <label style={labelStyle}>Teléfono</label>
+              <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="099 123 4567" style={inputStyle} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12, color: C.textDim, marginBottom: 4 }}>Ciudad</label>
-              <input value={city} onChange={(e) => setCity(e.target.value)} placeholder="Quito" style={{ width: '100%', height: 40, padding: '0 12px', borderRadius: 8, background: C.card2, border: `1px solid ${C.border}`, color: C.text, fontSize: 14, outline: 'none' }} />
+              <label style={labelStyle}>Ciudad {isSupplier ? '*' : ''}</label>
+              <input value={city} onChange={(e) => setCity(e.target.value)} placeholder="Quito" style={inputStyle} />
             </div>
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: 12, color: C.textDim, marginBottom: 4 }}>Contraseña *</label>
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Mínimo 6 caracteres" style={{ width: '100%', height: 40, padding: '0 12px', borderRadius: 8, background: C.card2, border: `1px solid ${C.border}`, color: C.text, fontSize: 14, outline: 'none' }} />
+            <label style={labelStyle}>Código de referido (opcional)</label>
+            <input value={sponsorCode} onChange={(e) => setSponsorCode(e.target.value)} placeholder="Ej: DIMAR-001 (auto-rellenado si vienes de un enlace)" style={inputStyle} />
           </div>
-          <div>
-            <label style={{ display: 'block', fontSize: 12, color: C.textDim, marginBottom: 4 }}>Código de referido (opcional)</label>
-            <input value={sponsorCode} onChange={(e) => setSponsorCode(e.target.value)} placeholder="Ej: DIMAR-001" style={{ width: '100%', height: 40, padding: '0 12px', borderRadius: 8, background: C.card2, border: `1px solid ${C.border}`, color: C.text, fontSize: 14, outline: 'none' }} />
-          </div>
-          {error && <p style={{ margin: 0, color: C.rose, fontSize: 13 }}>{error}</p>}
-          <button onClick={submit} disabled={loading} style={{ background: C.emerald, color: '#0B1120', border: 'none', padding: '12px', borderRadius: 8, fontWeight: 700, fontSize: 14, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-            {loading && <Loader2 size={16} className="dima-spin" />}
-            Crear cuenta {plan === 'PLUS' ? '(Dima Plus $20/mes)' : '(Gratis)'}
-          </button>
-          {plan === 'PLUS' && (
-            <p style={{ textAlign: 'center', color: C.emerald, fontSize: 11, marginTop: 4 }}>
-              💚 Tu pago mensual de $20 es aporte de capital (rendimiento variable) + accedes a la red de afiliados
-            </p>
+
+          {/* 3. Campos SUPPLIER (condicionales) */}
+          {isSupplier && (
+            <div style={{ background: C.card2, border: `1px solid ${C.border}`, borderRadius: 10, padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: C.emerald, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                <Building2 size={14} /> Datos del proveedor
+              </div>
+              <div>
+                <label style={labelStyle}>Nombre de empresa *</label>
+                <input value={companyName} onChange={(e) => setCompanyName(e.target.value)} placeholder="Distribuidora XYZ" style={inputStyle} />
+              </div>
+              <div>
+                <label style={labelStyle}>Categoría</label>
+                <select
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  style={{ ...inputStyle, height: 40, appearance: 'none', cursor: 'pointer' }}
+                >
+                  {SUPPLIER_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Sucursal principal */}
+              <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 8, padding: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 600, color: C.textDim }}>
+                  <Store size={12} /> Sucursal principal (opcional)
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <div>
+                    <label style={labelStyle}>Nombre</label>
+                    <input value={branchName} onChange={(e) => setBranchName(e.target.value)} placeholder="Matriz" style={inputStyle} />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Ciudad</label>
+                    <input value={branchCity} onChange={(e) => setBranchCity(e.target.value)} placeholder="Quito" style={inputStyle} />
+                  </div>
+                </div>
+                <div>
+                  <label style={labelStyle}>Dirección</label>
+                  <input value={branchAddress} onChange={(e) => setBranchAddress(e.target.value)} placeholder="Calle y número" style={inputStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>Teléfono sucursal</label>
+                  <input value={branchPhone} onChange={(e) => setBranchPhone(e.target.value)} placeholder="099 123 4567" style={inputStyle} />
+                </div>
+              </div>
+
+              {/* Frases de posicionamiento */}
+              <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 8, padding: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 600, color: C.textDim }}>
+                  <Search size={12} /> Frases de posicionamiento para Dima (hasta 5)
+                </div>
+                {phrases.map((p, i) => (
+                  <input
+                    key={i}
+                    value={p}
+                    onChange={(e) => setPhrase(i, e.target.value)}
+                    placeholder={`Frase ${i + 1} (ej: mayorista de bazar en Guayaquil)`}
+                    style={inputStyle}
+                  />
+                ))}
+              </div>
+            </div>
           )}
-          <p style={{ textAlign: 'center', color: C.textDim, fontSize: 12, marginTop: 4 }}>
+
+          {/* 4. Card destacada Dima Plus */}
+          {isPlus && (
+            <div style={{ background: `linear-gradient(135deg, ${C.emerald}22 0%, ${C.emeraldDark}11 100%)`, border: `1px solid ${C.emerald}`, borderRadius: 10, padding: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6, fontSize: 12, fontWeight: 700, color: C.emerald, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                <Sparkles size={14} /> Dima Plus
+              </div>
+              <p style={{ margin: 0, fontSize: 13, color: C.text, lineHeight: 1.5 }}>
+                <strong style={{ color: C.emerald }}>$20/mes</strong> se invierten al <strong>5% compuesto</strong> + accedes a la red de afiliados de 3 niveles (N1 $4, N2 $1, N3 $0.50 por cada signup).
+              </p>
+            </div>
+          )}
+
+          {/* Error */}
+          {error && (
+            <div style={{ background: 'rgba(244,63,94,0.1)', border: `1px solid ${C.rose}`, color: C.rose, padding: 10, borderRadius: 8, fontSize: 13 }}>
+              {error}
+            </div>
+          )}
+
+          {/* Submit */}
+          <button
+            onClick={submit}
+            disabled={loading}
+            style={{
+              width: '100%', background: C.emerald, color: '#0B1120', border: 'none',
+              padding: '14px', borderRadius: 12, fontWeight: 700, fontSize: 15,
+              cursor: loading ? 'not-allowed' : 'pointer',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+              boxShadow: `0 6px 18px ${C.emerald}33`,
+            }}
+          >
+            {loading ? <Loader2 size={18} className="dima-spin" /> : <Send size={18} />}
+            {buttonLabel}
+          </button>
+
+          <p style={{ textAlign: 'center', color: C.textDim, fontSize: 12, margin: 0 }}>
             ¿Ya tienes cuenta?{' '}
             <a onClick={onClose} style={{ color: C.emerald, textDecoration: 'none', cursor: 'pointer' }}>
               Iniciar sesión
