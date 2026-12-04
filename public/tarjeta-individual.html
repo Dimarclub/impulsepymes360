@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Tarjeta del Proveedor — Dimarclub</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #f5f5f5; padding: 20px; margin: 0; }
+  h1 { text-align: center; color: #00A886; }
+  .info { text-align: center; color: #666; margin-bottom: 20px; }
+  
+  /* Tarjeta = 10cm × 5cm */
+  .tarjeta {
+    width: 10cm;
+    height: 5cm;
+    display: flex;
+    flex-direction: row;
+    border: 1px dashed #ccc;
+    overflow: hidden;
+    background: white;
+    margin: 20px auto;
+  }
+  .tarjeta .qr-side {
+    width: 5cm;
+    height: 5cm;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3mm;
+  }
+  .tarjeta .qr-side img {
+    width: 4.5cm;
+    height: 4.5cm;
+    object-fit: contain;
+  }
+  .tarjeta .img-side {
+    width: 5cm;
+    height: 5cm;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3mm;
+    flex-direction: column;
+  }
+  .tarjeta .img-side .cat-img {
+    width: 3.5cm;
+    height: 3.5cm;
+    object-fit: cover;
+    border-radius: 0.3cm;
+  }
+  .tarjeta .img-side .cat-label {
+    font-size: 9px;
+    font-weight: 700;
+    color: #333;
+    margin-top: 0.2cm;
+    text-align: center;
+  }
+  
+  .btn {
+    display: inline-block;
+    background: #00A886;
+    color: white;
+    padding: 14px 40px;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    border: none;
+    text-decoration: none;
+  }
+  .btn-pdf {
+    background: #F5A623;
+    margin-left: 10px;
+  }
+  .center { text-align: center; }
+  
+  @media print {
+    body { background: white; padding: 0; margin: 0; }
+    h1, .info, .no-print, .center { display: none !important; }
+    .tarjeta { border: none; margin: 0; }
+    @page { size: 10cm 5cm; margin: 0; }
+  }
+</style>
+</head>
+<body>
+
+<h1>🤖 Tarjeta del Proveedor</h1>
+<p class="info" id="status">Cargando datos del proveedor...</p>
+
+<div class="center no-print" id="buttons" style="display: none;">
+  <button class="btn" onclick="window.print()">🖨️ Imprimir Tarjeta (10cm × 5cm)</button>
+  <a class="btn btn-pdf" id="pdf-link" href="#" download="tarjeta-proveedor.pdf">📥 Descargar PDF</a>
+</div>
+
+<div id="tarjeta-container"></div>
+
+<script>
+async function loadTarjeta() {
+  const params = new URLSearchParams(window.location.search)
+  const supplierId = params.get('supplier')
+  
+  if (!supplierId) {
+    // Buscar por email si no hay supplier ID
+    const email = params.get('email')
+    if (email) {
+      // Redirigir al endpoint que busca por email
+      const res = await fetch(`/api/dima/tarjeta-proveedor?token=dimar-setup-2024&email=${encodeURIComponent(email)}`)
+      const data = await res.json()
+      if (data.ok && data.tarjeta) {
+        renderTarjeta(data.tarjeta)
+        return
+      }
+    }
+    document.getElementById('status').textContent = '❌ No se encontró el proveedor. Usa ?supplier=ID o ?email=EMAIL'
+    return
+  }
+
+  // Buscar el proveedor por ID
+  try {
+    const res = await fetch('/api/suppliers')
+    const suppliers = await res.json()
+    const supplier = suppliers.find(s => s.id === supplierId)
+    
+    if (!supplier) {
+      document.getElementById('status').textContent = '❌ Proveedor no encontrado'
+      return
+    }
+
+    // Mapear categoría a imagen
+    const CATEGORIA_IMAGES = {
+      'Salud y Bienestar': 'nutricion.png',
+      'Salud': 'nutricion.png',
+      'Restaurantes': 'nutricion.png',
+      'Comida y Bebidas': 'nutricion.png',
+      'Bazar y Papelería': 'pediatria.png',
+      'Juguetes': 'pediatria.png',
+      'Cosméticos y Cuidado Personal': 'dermatologia.png',
+      'Electrónica': 'oftalmologia.png',
+      'Ropa y Moda': 'dermatologia.png',
+      'Hogar y Muebles': 'fisioterapia.png',
+      'Servicios': 'psicologia.png',
+      'Hoteles y Turismo': 'veterinaria.png',
+      'Autos y Vehículos': 'fisioterapia.png',
+      'Otros': 'psicologia.png',
+    }
+
+    const imagen = CATEGORIA_IMAGES[supplier.category] || 'psicologia.png'
+    const storeUrl = `https://dimarclub.com/proveedor/${supplier.id}`
+    
+    renderTarjeta({
+      companyName: supplier.companyName,
+      category: supplier.category,
+      city: supplier.city,
+      storeUrl,
+      qrUrl: `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${encodeURIComponent(storeUrl)}`,
+      imgUrl: `https://dimarclub.com/categorias-medicas/${imagen}`,
+      categoriaImagen: imagen,
+    })
+  } catch (err) {
+    document.getElementById('status').textContent = `❌ Error: ${err.message}`
+  }
+}
+
+function renderTarjeta(t) {
+  const html = `<div class="tarjeta">
+    <div class="qr-side">
+      <img src="${t.qrUrl}" alt="QR ${t.companyName}">
+    </div>
+    <div class="img-side">
+      <img class="cat-img" src="${t.imgUrl}" alt="${t.category}" onerror="this.src='https://dimarclub.com/categorias-medicas/psicologia.png'">
+      <div class="cat-label">${t.category || 'Servicios'}</div>
+    </div>
+  </div>`
+  
+  document.getElementById('tarjeta-container').innerHTML = html
+  document.getElementById('status').textContent = `✅ ${t.companyName} — ${t.city || ''}`
+  document.getElementById('status').style.color = '#00A886'
+  document.getElementById('buttons').style.display = 'block'
+  
+  // Configurar link de PDF
+  document.getElementById('pdf-link').href = `/api/tarjetas-pdf?supplier=${encodeURIComponent(t.supplierId || '')}`
+}
+
+loadTarjeta()
+</script>
+</body>
+</html>
