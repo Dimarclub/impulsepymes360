@@ -1574,3 +1574,30 @@ model AppReferral {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 }
+
+// ---------- Contenido creado por el admin (artículos, tips, guías) ----------
+
+model ContentArticle {
+  id            String   @id @default(cuid())
+  title         String
+  slug          String   @unique
+  content       String   // contenido completo (markdown/HTML)
+  excerpt       String?  // resumen corto
+  category      String?  // ej: "Desarrollo Personal", "Salud", "Recetas"
+  tags          String?  // JSON array de tags para búsqueda
+  imageUrl      String?  // imagen alusiva
+  // CTA: a dónde lleva al usuario después de leer
+  ctaText       String?  // ej: "Encuentra un psicólogo cerca de ti"
+  ctaUrl        String?  // ej: "/dima?q=psicólogo" o "/proveedor/xxx"
+  // SEO
+  metaTitle     String?
+  metaDescription String?
+  // Estado
+  status        String   @default("PUBLISHED") // DRAFT, PUBLISHED, ARCHIVED
+  // Estadísticas
+  views         Int      @default(0)
+  // Autor
+  createdBy     String?  // userId del admin que lo creó
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}

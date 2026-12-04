@@ -164,11 +164,54 @@ export async function POST(req: NextRequest) {
       take: 5,
     })
 
+    // ---- 5b. Búsqueda en ContentArticle (PUBLISHED) ----
+    // Dima funciona como "el Google de Ecuador": además de proveedores,
+    // muestra artículos/tips creados por el admin que responden a la
+    // intención del usuario. Cada artículo termina con un CTA que
+    // redirige al usuario a buscar proveedores en Dima.
+    const articleOr: any[] = [
+      { title: { contains: q } },
+      { content: { contains: q } },
+      { tags: { contains: q } },
+      { category: { contains: q } },
+      { excerpt: { contains: q } },
+    ]
+    if (aiContext.category) {
+      articleOr.push({ category: { contains: aiContext.category } })
+    }
+    // Buscamos también por cada token significativo del query (para
+    // mejorar el recall en consultas tipo "cómo controlar el estrés").
+    const tokens = qLower.split(/\s+/).filter((t) => t.length >= 4)
+    for (const t of tokens) {
+      articleOr.push({ title: { contains: t } })
+      articleOr.push({ tags: { contains: t } })
+    }
+    const articles = await db.contentArticle.findMany({
+      where: {
+        status: 'PUBLISHED',
+        OR: articleOr,
+      },
+      take: max,
+      select: {
+        id: true,
+        title: true,
+        slug: true,
+        excerpt: true,
+        category: true,
+        tags: true,
+        imageUrl: true,
+        ctaText: true,
+        ctaUrl: true,
+        views: true,
+      },
+    })
+
     // ---- 6. Ranking y armado de resultados ----
     // CAMBIO: añadimos `supplierId` y `storeUrl` para que el frontend pueda
     // enlazar al storefront público del proveedor en /proveedor/[id].
+    // También añadimos campos para ARTICLE (artículos creados por el admin).
     type Result = {
-      type: 'SUPPLIER' | 'PRODUCT' | 'CATEGORY'
+      type: 'SUPPLIER' | 'PRODUCT' | 'CATEGORY' | 'ARTICLE'
       id: string
       supplierId: string | null  // siempre el Supplier.id del proveedor (para /proveedor/[id])
       storeUrl: string | null    // URL absoluta al storefront del proveedor
@@ -184,6 +227,12 @@ export async function POST(req: NextRequest) {
       matchedPhrases: string[]
       branch?: { name: string; address: string; city: string } | null
       isPremium: boolean
+      // Campos específicos de ARTICLE
+      slug?: string | null
+      excerpt?: string | null
+      category?: string | null
+      ctaText?: string | null
+      ctaUrl?: string | null
       score: number
     }
 
@@ -313,6 +362,48 @@ export async function POST(req: NextRequest) {
       })
     }
 
+    // ---- 6b. Artículos de contenido (ARTICLE) ----
+    // Los artículos ayudan a Dima a funcionar como "el Google de Ecuador":
+    // el usuario encuentra tips/guías útiles + un CTA que lo lleva a buscar
+    // proveedores. Le damos un score alto para que aparezcan arriba cuando
+    // matchean bien con el query (suelen responder exactamente a la pregunta).
+    for (const a of articles) {
+      const titleLower = a.title.toLowerCase()
+      const tagsLower = (a.tags || '').toLowerCase()
+      // Score: bonus si el query matchea el título o tags
+      let score = 35 + (a.views || 0) / 100
+      if (titleLower.includes(qLower) || qLower.includes(titleLower)) score += 60
+      if (tagsLower && (tagsLower.includes(qLower) || qLower.includes(tagsLower))) score += 30
+      // Bonus por coincidencia de tokens
+      for (const t of tokens) {
+        if (titleLower.includes(t)) score += 8
+      }
+      results.push({
+        type: 'ARTICLE',
+        id: a.id,
+        supplierId: null,
+        storeUrl: null,
+        name: a.title,
+        description: a.excerpt || null,
+        city: null,
+        sector: null,
+        address: null,
+        phone: null,
+        whatsapp: null,
+        rating: 0,
+        imageUrl: a.imageUrl || null,
+        matchedPhrases: [],
+        branch: null,
+        isPremium: false,
+        slug: a.slug,
+        excerpt: a.excerpt || null,
+        category: a.category || null,
+        ctaText: a.ctaText || null,
+        ctaUrl: a.ctaUrl || null,
+        score,
+      })
+    }
+
     results.sort((a, b) => b.score - a.score || b.rating - a.rating)
     const finalResults = results.slice(0, max)
 
@@ -335,6 +426,12 @@ export async function POST(req: NextRequest) {
         matchedPhrases: r.matchedPhrases,
         branch: r.branch,
         isPremium: r.isPremium,
+        // Campos de ARTICLE
+        slug: r.slug || null,
+        excerpt: r.excerpt || null,
+        category: r.category || null,
+        ctaText: r.ctaText || null,
+        ctaUrl: r.ctaUrl || null,
       })),
       aiContext,
     })

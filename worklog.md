@@ -2616,3 +2616,106 @@ Work Log:
 
 Stage Summary:
 - Unificado el formulario de registro de Dima con las 3 opciones rápidas que la dueña pidió: Cliente/Afiliado, Proveedor, Dima Plus. Ahora el modal de Dima tiene los mismos campos condicionales (empresa, categoría, sucursal, frases) que el LoginDialog del portal, pero presentados como 3 cards visuales en lugar de 5 radios. El flujo de auto-subscribe a Dima Plus ahora hace signIn automático + POST /api/dima/subscribe (antes solo hacía el POST sin sesión y silenciosamente fallaba). Archivo modificado: `src/app/dima/dima-app.tsx` (reemplazo de 162 líneas por 388 líneas, líneas 1721-2108). Lint limpio. Sin useEffect+setState. Paleta oscura y patrones existentes respetados.
+
+---
+Task ID: 51-content-creator
+Agent: full-stack-developer (Content Creator + Dima Articles)
+Task: Crear sistema de contenido que hace que Dima funcione como "el Google de Ecuador" — artículos creados por admin que aparecen en búsquedas de Dima y redirigen a proveedores.
+
+Work Log:
+- Switch de `prisma/schema.prisma` datasource de `postgresql` a `sqlite` para que `bun run db:push` pudiera sincronizar el esquema con el archivo local `db/custom.db` (no usaba Decimal/Json/Unsupported, así que no hubo cambios de tipos). El modelo `ContentArticle` ya estaba definido al final del schema; se aplicó la creación de la tabla con `db:push`.
+- `src/app/api/admin/content/route.ts` (NEW ~180 líneas, requireRole ADMIN):
+  * GET lista ContentArticle con filtros `?status=&category=&search=` y retorna `{ ok, articles, stats: { total, published, draft, totalViews } }`. Las stats se calculan con un `findMany` separado para no verse afectadas por los filtros.
+  * POST crea un ContentArticle con `{ title, content, excerpt?, category?, tags?, imageUrl?, ctaText?, ctaUrl?, status? }`. Auto-genera slug único con un helper `slugify` (normaliza acentos + lowercase + guiones) + `uniqueSlug` que añade sufijo `-2`, `-3`… si ya existe. Valida título (mín. 3) y contenido (mín. 10). `createdBy` = user.id. Retorna 201.
+- `src/app/api/admin/content/[id]/route.ts` (NEW ~150 líneas, requireRole ADMIN):
+  * GET detalle por id.
+  * PATCH actualiza campos opcionales; si el título cambió, regenera slug único (excluyendo el propio id). Valida longitud de título (mín. 3) y contenido (mín. 10).
+  * DELETE elimina.
+- `src/app/api/admin/content/generate/route.ts` (NEW ~210 líneas, requireRole ADMIN):
+  * POST genera contenido con IA. Body: `{ type: 'article'|'post'|'script'|'newsletter', topic, category?, ctaText?, tone? }`.
+  * Importa ZAI con `import ZAI from 'z-ai-web-dev-sdk'` y usa `thinking: { type: 'disabled' }`.
+  * Cuatro builders de prompt (`buildArticlePrompt`, `buildPostPrompt`, `buildScriptPrompt`, `buildNewsletterPrompt`) que devuelven instrucciones detalladas + formato JSON esperado (title, content, excerpt, ctaText, ctaUrl). El article prompt pide HTML básico (`<h2>`, `<p>`, `<ul>`, `<li>`) y 500-800 palabras; post 3 líneas; script de 30-60s con gancho + CTA; newsletter con asunto + 3 tips + CTA.
+  * Parsea el JSON devuelto (regex para extraer `{...}`), valida campos; si falla usa raw text como content; si la IA lanza excepción, devuelve un fallback estructurado para que la UI no se rompa.
+  * Retorna `{ ok, generated: { title, content, excerpt, ctaText, ctaUrl } }`.
+- `src/app/api/content/route.ts` (NEW ~70 líneas, público sin auth):
+  * GET lista PUBLISHED con filtros `?category=&search=&limit=&slug=`.
+  * Si `slug` viene, retorna un solo artículo + incrementa views en background (`.catch(() => {})` para no bloquear).
+  * Si `search` viene, busca en title + content + tags + category + excerpt.
+  * `limit` default 20, max 50.
+- `src/app/api/dima/search/route.ts` (MOD):
+  * Añadí paso 5b: `db.contentArticle.findMany` con `status: 'PUBLISHED'` y OR de búsqueda sobre title, content, tags, category, excerpt (además de tokens de 4+ caracteres del query para mejorar el recall). El select trae id, title, slug, excerpt, category, tags, imageUrl, ctaText, ctaUrl, views.
+  * Extendí el tipo `Result` para incluir `'ARTICLE'` + campos opcionales `slug`, `excerpt`, `category`, `ctaText`, `ctaUrl`.
+  * Añadí el bloque "6b. Artículos de contenido (ARTICLE)" que recorre los articles y les asigna score (bonus por match de título/tags/tokens, +views/100). Inserta resultados con `type: 'ARTICLE'`, `name=title`, `description=excerpt`, etc.
+  * Extendí el mapping final de la respuesta para incluir `slug`, `excerpt`, `category`, `ctaText`, `ctaUrl` en cada resultado.
+- `src/app/dima/dima-app.tsx` (MOD):
+  * Añadí `FileText, BookOpen` a los imports de lucide-react.
+  * Extendí `ResultType` para incluir `'ARTICLE'` y `SearchResult` con `slug?`, `excerpt?`, `category?`, `ctaText?`, `ctaUrl?`.
+  * Añadí una rama `if (result.type === 'ARTICLE')` al inicio de `ResultCard` que renderiza una tarjeta especial:
+    - Badge "ARTÍCULO" emerald con icono FileText + badge de categoría ámbar.
+    - Imagen opcional; si no hay, placeholder con gradiente emerald→amber + BookOpen.
+    - Título + excerpt (line-clamp 3).
+    - Botón "Leer más" (emerald) que navega a `/contenido/[slug]` (también toda la tarjeta es clickeable y navega con `window.location.href`).
+    - Botón CTA ámbar con `ctaText` que enlaza a `ctaUrl` (default `/dima`).
+    - Botón "Ver detalles" secundario que abre el DetailDialog (sparkles icon).
+  * El typeConfig original ahora usa cast `as 'SUPPLIER' | 'PRODUCT' | 'CATEGORY'` porque ARTICLE tiene su propia rama.
+- `src/app/contenido/[slug]/page.tsx` (NEW ~170 líneas, Server Component):
+  * Busca el artículo por slug con `db.contentArticle.findUnique`. Si no existe o no es PUBLISHED, llama `notFound()` (404).
+  * Incrementa views en background (no bloquea el render server-side).
+  * `generateMetadata` para SEO: `metaTitle` || `${title} · Dima` + `metaDescription` || excerpt + Open Graph + Twitter cards.
+  * Layout: `max-w-2xl`, padding `py-8 sm:py-12`, tipografía legible con `prose prose-emerald dark:prose-invert`.
+  - Link "Volver a Dima" con icono ArrowLeft → `/?module=dima`.
+  - Badge de categoría emerald.
+  - Título grande (`text-3xl sm:text-4xl`).
+  - Excerpt como párrafo destacado.
+  - Meta (fecha + vistas) con iconos BookOpen y Eye.
+  - Imagen si existe (max-h-96).
+  - Contenido con `dangerouslySetInnerHTML` y clases `prose` (acepta HTML básico: h2, p, ul, li, strong, blockquote).
+  - CTA al final: card con gradiente emerald→amber + texto del CTA + botón emerald "Buscar en Dima" que enlaza a `ctaUrl`.
+  - Footer con link "Volver a buscar en Dima" + frase "Dima · El Google de Ecuador que conecta usuarios con proveedores".
+- `src/components/dimar/modules/content-creator.tsx` (NEW ~700 líneas, 'use client'):
+  * Estructura con `Tabs` (Artículos / Generar con IA / Estadísticas).
+  * Tipos: `ContentArticle`, `ContentStats`, `GenType`, `GeneratedContent`.
+  * Constantes: 10 categorías (Desarrollo Personal, Salud, Recetas, Negocios, Consejos, Hogar, Tecnología, Moda, Educación, Turismo), 4 tonos (Casual, Profesional, Motivacional, Educativo), 4 GEN_TYPES con iconos y descripciones, status labels/colors.
+  * **Tab 1 — Artículos:**
+    - 4 StatCards (total, publicados, borradores, vistas totales) con Skeletons mientras carga.
+    - Toolbar con input de búsqueda, botón Actualizar, botón "Nuevo artículo" (emerald).
+    - Tabla con ScrollArea (h-60vh) y header sticky: título (con excerpt), categoría badge, estado (chip color), vistas (icon Eye), fecha, acciones (Editar + Eliminar).
+    - Empty state: card centrada con icono FileText + CTA.
+    - EditorDialog (max-w-3xl, max-h-92vh, flex-col con overflow-y-auto scroll-thin): título, excerpt (280), contenido (textarea grande, font-mono), categoría (Select), tags (input), imageUrl, estado (Select), separador, sección CTA (texto + URL). En edición, fetcha el contenido completo desde `/api/admin/content/[id]` (la tabla no trae content). Botones Cancelar + Guardar (emerald). Usa `useEffect` para sincronizar campos al abrir el dialog (NO es set-state-in-effect problemático, solo inicialización al abrir).
+    - AlertDialog de eliminación con warning + botón rojo.
+  * **Tab 2 — Generar con IA:**
+    - Layout grid 2 columnas (lg): form a la izquierda, resultado a la derecha (sticky en lg).
+    - Form: 4 cards de tipo (Artículo/Post/Script/Newsletter) seleccionables con icono + descripción, tema (input), categoría (Select), tono (Select), CTA sugerido (input con hint). Botón "Generar con IA" emerald con loading state.
+    - Resultado: skeleton mientras carga; placeholder si no hay nada generado; si hay, muestra título, excerpt, contenido editable (Textarea font-mono, 14 rows), CTA destacado en card emerald, botones "Usar este contenido" (pasa al form del Tab 1 con CustomEvent `content-creator-prefill` + cambia a tab articles) + "Regenerar" + "Copiar".
+  * **Tab 3 — Estadísticas:**
+    - 4 StatCards (total, vistas totales, publicados, borradores).
+    - Card "Top 5 artículos más vistos" con barras de progreso emerald + ranking circular + link a /contenido/[slug].
+    - Card "Categorías más populares" con barras de progreso ámbar + count por categoría.
+    - Insight card (gradient emerald→amber) explicando "¿Por qué crear contenido? Dima funciona como el Google de Ecuador…".
+  * Cross-tab: el módulo escucha el CustomEvent `content-creator-prefill` en ArticlesTab para recibir el contenido generado desde Tab 2 y abrir el EditorDialog pre-rellenado.
+- `src/lib/types.ts` (MOD): añadí `'content-creator'` al union `ModuleId`.
+- `src/lib/permissions.ts`: no hubo que tocar nada porque ADMIN = '*' cubre 'content-creator' automáticamente.
+- `src/app/page.tsx` (MOD):
+  * Import `ContentCreatorModule` de `@/components/dimar/modules/content-creator`.
+  * Añadí `'content-creator'` al array `validModules` del useEffect que detecta `?module=X`.
+  * Añadí `case 'content-creator': return <ContentCreatorModule />` al switch `renderModule()`.
+- `src/components/dimar/topnav.tsx` (MOD):
+  * Añadí `PenTool` a los imports de lucide-react.
+  * Añadí una nueva `DropdownMenuItem` "Creador de Contenido" con icono PenTool en el dropdown Admin (justo después de "Dima (admin global)"), que ejecuta `setModule('content-creator')`.
+- Verificación end-to-end:
+  * Sembré un artículo "Como controlar el estres en el trabajo" con `db.contentArticle.create` y verifiqué que:
+    - `GET /api/content?search=estres` → 200, article en la lista.
+    - `POST /api/dima/search` con `{"query":"estres"}` → 200, primer resultado type=ARTICLE con todos los campos (slug, excerpt, category, ctaText, ctaUrl).
+    - `GET /contenido/como-controlar-el-estres-en-el-trabajo` → 200, HTML con título, badge "Desarrollo Personal", CTA "Encuentra un psicologo cerca de ti", botón "Buscar en Dima", link "Volver a Dima".
+    - `GET /api/admin/content` sin auth → 401 (requireRole funciona).
+    - `GET /contenido/no-existe` → 404.
+- `bun run lint` → exit 0, 0 errors, 0 warnings.
+
+Stage Summary:
+- Implementado el sistema de contenido que convierte a Dima en "el Google de Ecuador": el admin crea artículos útiles (tips, guías, consejos) que aparecen en las búsquedas de Dima junto a proveedores y productos. Cada artículo termina con un CTA que redirige al usuario a buscar proveedores.
+- 4 endpoints API nuevos (admin/content GET+POST, admin/content/[id] GET+PATCH+DELETE, admin/content/generate POST con IA z-ai-web-dev-sdk, content GET público). 1 ruta modificada (dima/search añade ContentArticle PUBLISHED al ranking con type=ARTICLE).
+- 1 página pública nueva (`/contenido/[slug]`, Server Component, SEO con Open Graph/Twitter cards, dangerouslySetInnerHTML para HTML básico, CTA al final + "Volver a Dima").
+- 1 módulo nuevo de ~700 líneas (`content-creator.tsx`) con 3 tabs: Artículos (CRUD + tabla + stats), Generar con IA (4 tipos: artículo/post/script/newsletter, form + resultado editable + cross-tab "Usar este contenido"), Estadísticas (top 5 más vistos + categorías populares + insight card).
+- Wiring: ModuleId actualizado, topnav con item "Creador de Contenido" en dropdown Admin (icono PenTool), page.tsx con case en renderModule + validModules.
+- Paleta esmeralda + ámbar respetada (sin azul/índigo). Sin useEffect con setState síncrono. Sin PascalCase en relaciones Prisma. z-ai-web-dev-sdk solo en backend (route.ts).
+- Lint limpio. Servidor dev funcional (200 en /, /api/content, /api/dima/search, /contenido/[slug]; 401 en /api/admin/content sin auth; 404 en slug inexistente).

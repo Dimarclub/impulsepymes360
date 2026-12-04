@@ -9,6 +9,7 @@ import {
   ChevronDown, Building2, Package, ShoppingBag, Store, Navigation,
   Zap, Bot, ArrowRight, Volume2, CheckCircle2, Copy, QrCode, Share2,
   User as UserIcon, LogIn, Home, Briefcase, Send, Quote, UserPlus,
+  FileText, BookOpen,
 } from 'lucide-react'
 
 // ---------- Paleta oscura (mismo sistema que PubliBags / Presentación) ----------
@@ -30,7 +31,7 @@ const C = {
 }
 
 // ---------- Tipos ----------
-type ResultType = 'SUPPLIER' | 'PRODUCT' | 'CATEGORY'
+type ResultType = 'SUPPLIER' | 'PRODUCT' | 'CATEGORY' | 'ARTICLE'
 interface SearchResult {
   type: ResultType
   id: string
@@ -48,6 +49,12 @@ interface SearchResult {
   matchedPhrases: string[]
   branch?: { name: string; address: string; city: string } | null
   isPremium: boolean
+  // Campos específicos de ARTICLE
+  slug?: string | null
+  excerpt?: string | null
+  category?: string | null
+  ctaText?: string | null
+  ctaUrl?: string | null
 }
 
 interface AiContext {
@@ -909,11 +916,104 @@ function FeaturedCard({ result, onOpen }: { result: SearchResult; onOpen: () => 
 }
 
 function ResultCard({ result, onOpen }: { result: SearchResult; onOpen: () => void }) {
+  // ---- ARTICLE: tarjeta especial para artículos de contenido ----
+  // El admin crea tips/guías que aparecen en las búsquedas de Dima, con
+  // un CTA que redirige al usuario a buscar proveedores.
+  if (result.type === 'ARTICLE') {
+    const articleUrl = result.slug ? `/contenido/${result.slug}` : null
+    const navigateToArticle = () => {
+      if (articleUrl && typeof window !== 'undefined') {
+        window.location.href = articleUrl
+      }
+    }
+    return (
+      <div
+        onClick={navigateToArticle}
+        style={{
+          background: `linear-gradient(135deg, ${C.card} 0%, ${C.card2} 100%)`,
+          border: `1px solid ${C.borderLight}`, borderRadius: 14,
+          padding: 14, transition: 'all 0.15s', position: 'relative',
+          overflow: 'hidden', cursor: articleUrl ? 'pointer' : 'default',
+        }}
+        onMouseEnter={(e) => { if (articleUrl) { e.currentTarget.style.borderColor = C.emerald; e.currentTarget.style.transform = 'translateY(-1px)' } }}
+        onMouseLeave={(e) => { e.currentTarget.style.borderColor = C.borderLight; e.currentTarget.style.transform = 'none' }}
+      >
+        {/* Badge de artículo */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
+          <span style={{ background: `${C.emerald}22`, color: C.emerald, padding: '3px 10px', borderRadius: 999, fontSize: 10, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4, letterSpacing: 0.5 }}>
+            <FileText size={12} /> ARTÍCULO
+          </span>
+          {result.category && (
+            <span style={{ background: `${C.amber}22`, color: C.amber, padding: '3px 10px', borderRadius: 999, fontSize: 11, fontWeight: 600 }}>
+              {result.category}
+            </span>
+          )}
+        </div>
+        {/* Imagen opcional */}
+        {result.imageUrl ? (
+          <img src={result.imageUrl} alt={result.name} style={{ width: '100%', height: 140, objectFit: 'cover', borderRadius: 10, marginBottom: 10 }} />
+        ) : (
+          <div style={{ width: '100%', height: 100, borderRadius: 10, marginBottom: 10, background: `linear-gradient(135deg, ${C.emerald}11 0%, ${C.amber}11 100%)`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <BookOpen size={32} color={C.emerald} />
+          </div>
+        )}
+        <h3 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 700, color: C.text, lineHeight: 1.25 }}>
+          {result.name}
+        </h3>
+        {(result.excerpt || result.description) && (
+          <p style={{ margin: '0 0 12px', fontSize: 13, color: C.textDim, display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden', lineHeight: 1.45 }}>
+            {result.excerpt || result.description}
+          </p>
+        )}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {articleUrl && (
+            <a
+              href={articleUrl}
+              onClick={(e) => { e.stopPropagation(); /* navega normalmente */ }}
+              style={{
+                flex: 1, background: C.emerald, color: '#0B1120', border: 'none',
+                padding: '10px 14px', borderRadius: 10, fontSize: 13, fontWeight: 700,
+                textDecoration: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4,
+              }}
+            >
+              <BookOpen size={14} /> Leer más
+            </a>
+          )}
+          {result.ctaText && (
+            <a
+              href={result.ctaUrl || '/dima'}
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                flex: 1, background: `${C.amber}22`, color: C.amber,
+                border: `1px solid ${C.amber}55`,
+                padding: '10px 14px', borderRadius: 10, fontSize: 13, fontWeight: 600,
+                textDecoration: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4,
+              }}
+            >
+              <ArrowRight size={14} /> {result.ctaText}
+            </a>
+          )}
+          <button
+            onClick={(e) => { e.stopPropagation(); onOpen() }}
+            style={{
+              background: C.card2, color: C.textDim, border: `1px solid ${C.border}`,
+              padding: '10px 12px', borderRadius: 10, fontSize: 13, cursor: 'pointer',
+              display: 'inline-flex', alignItems: 'center', gap: 4,
+            }}
+            aria-label="Ver detalles"
+          >
+            <Sparkles size={14} />
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   const typeConfig = {
     SUPPLIER: { label: 'PROVEEDOR', color: C.emerald, icon: <Store size={16} /> },
     PRODUCT: { label: 'PRODUCTO', color: C.gold, icon: <Package size={16} /> },
     CATEGORY: { label: 'CATEGORÍA', color: C.amber, icon: <ShoppingBag size={16} /> },
-  }[result.type]
+  }[result.type as 'SUPPLIER' | 'PRODUCT' | 'CATEGORY']
 
   // URL del storefront del proveedor (reutilizada en el botón Tienda).
   const storeUrl =
