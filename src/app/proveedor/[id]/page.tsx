@@ -34,13 +34,11 @@ export async function generateMetadata({
       category: true,
       city: true,
       address: true,
-      description: true,
     },
   })
   if (!supplier) return { title: 'Proveedor no encontrado · DimarClub' }
   const title = `${supplier.companyName} · Marketplace DimarClub`
   const desc =
-    supplier.description ||
     `${supplier.companyName}${
       supplier.category ? ` — ${supplier.category}` : ''
     }${supplier.city ? ` en ${supplier.city}` : ''}. Productos, sucursales y contacto directo.`
@@ -111,7 +109,7 @@ export default async function SupplierStorefrontPage({
     provider?.website?.published ? provider.website.slug : null
   const logoUrl = provider?.logoUrl || null
   const coverUrl = provider?.coverUrl || null
-  const description = supplier.description || provider?.description || null
+  const description = provider?.description || null
   const mobile = provider?.mobile || null
 
   // ---- 3. Contacto efectivo ----
