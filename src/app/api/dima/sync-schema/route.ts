@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
           "views" INTEGER NOT NULL DEFAULT 0,
           "createdBy" TEXT,
           "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-          "updatedAt" TIMESTAMP(3) NOT NULL,
+          "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
           CONSTRAINT "ContentArticle_pkey" PRIMARY KEY ("id")
         )
       `
@@ -52,6 +52,14 @@ export async function GET(req: NextRequest) {
       results.push('Índice slug creado')
     } catch (err) {
       results.push('Índice slug ya existe')
+    }
+
+    // Asegurar que updatedAt tenga DEFAULT (fix para tablas creadas antes del fix)
+    try {
+      await db.$executeRaw`ALTER TABLE "ContentArticle" ALTER COLUMN "updatedAt" SET DEFAULT CURRENT_TIMESTAMP`
+      results.push('Default updatedAt corregido')
+    } catch (err) {
+      results.push('Default updatedAt ya correcto o no se pudo alterar')
     }
 
     // Verificar
