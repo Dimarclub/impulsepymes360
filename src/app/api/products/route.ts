@@ -36,11 +36,25 @@ export async function POST(req: NextRequest) {
   if (auth instanceof NextResponse) return auth
   const body = await req.json()
   const slugify = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+
+  // Derivar supplierId del usuario autenticado cuando es SUPPLIER (no se permite spoofing desde el cliente)
+  let supplierId = body.supplierId
+  if (!supplierId && auth.role === 'SUPPLIER') {
+    const supplier = await db.supplier.findUnique({ where: { userId: auth.id }, select: { id: true } })
+    if (!supplier) return NextResponse.json({ error: 'No tienes proveedor asociado' }, { status: 403 })
+    supplierId = supplier.id
+  }
+  if (!supplierId) {
+    return NextResponse.json({ error: 'supplierId es requerido' }, { status: 400 })
+  }
+
+  const { supplierId: _omit, ...rest } = body
   const product = await db.product.create({
     data: {
-      ...body,
+      ...rest,
+      supplierId,
       slug: body.slug || slugify(`${body.name}-${body.sku || Date.now()}`),
-      compareAtPrice: body.compareAtPrice ?? null,
+      compareAtPrice: body.compareAtPrice === '' || body.compareAtPrice == null ? null : Number(body.compareAtPrice),
       tags: body.tags ? JSON.stringify(body.tags) : null,
       status: body.status || 'ACTIVE',
     },

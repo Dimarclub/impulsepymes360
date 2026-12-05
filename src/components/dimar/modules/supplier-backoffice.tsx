@@ -11,6 +11,15 @@ import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Progress } from '@/components/ui/progress'
+import { Separator } from '@/components/ui/separator'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from '@/components/ui/table'
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
@@ -27,7 +36,7 @@ import {
   Truck, MapPin, User, Phone, ClipboardList, Send, Tag, Trash2, Image as ImageIcon, Calendar,
   Award, DollarSign, Eye, Pause, Play, Video,
   ShoppingCart, Search, Minus, Printer, Receipt, Banknote, CreditCard, Smartphone, Building2,
-  Bot, Sparkles, Navigation,
+  Bot, Sparkles, Navigation, Pencil, Upload, ChevronLeft, ChevronRight, FileDown,
 } from 'lucide-react'
 import { useAppStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
@@ -36,7 +45,7 @@ import { OnboardingTasksPanel } from '@/components/dimar/onboarding-tasks-panel'
 const fmtUsd = (n: number) => `$${(n || 0).toFixed(2)}`
 
 export function SupplierBackofficeModule() {
-  const [tab, setTab] = useState('overview')
+  const [tab, setTab] = useState('productos')
 
   return (
     <div className="space-y-6 p-4 md:p-6 lg:p-8 max-w-[1320px] mx-auto">
@@ -46,7 +55,8 @@ export function SupplierBackofficeModule() {
       </div>
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="grid w-full grid-cols-3 md:grid-cols-10 max-w-3xl">
+        <TabsList className="grid w-full grid-cols-3 md:grid-cols-11 max-w-3xl">
+          <TabsTrigger value="productos"><Package className="size-4 md:mr-1.5" /><span className="hidden md:inline">Productos</span></TabsTrigger>
           <TabsTrigger value="overview"><Store className="size-4 md:mr-1.5" /><span className="hidden md:inline">Resumen</span></TabsTrigger>
           <TabsTrigger value="marketing"><Megaphone className="size-4 md:mr-1.5" /><span className="hidden md:inline">Marketing</span></TabsTrigger>
           <TabsTrigger value="logistics"><Truck className="size-4 md:mr-1.5" /><span className="hidden md:inline">Logística</span></TabsTrigger>
@@ -59,6 +69,7 @@ export function SupplierBackofficeModule() {
           <TabsTrigger value="dima-sucursales"><MapPin className="size-4 md:mr-1.5" /><span className="hidden md:inline">Dima · Sucursales</span></TabsTrigger>
         </TabsList>
 
+        <TabsContent value="productos" className="mt-4"><ProductosTab /></TabsContent>
         <TabsContent value="overview" className="mt-4"><OverviewTab /></TabsContent>
         <TabsContent value="marketing" className="mt-4"><MarketingTab /></TabsContent>
         <TabsContent value="logistics" className="mt-4"><LogisticsTab /></TabsContent>
@@ -2249,3 +2260,571 @@ function BranchDialog({
     </Dialog>
   )
 }
+
+// ============ PRODUCTOS ============
+const PRODUCT_CSV_TEMPLATE = `name,price,stock,sku,category,imageUrl,description,compareAtPrice
+Zapatos Deportivos,49.99,50,ZAP-001,Calzado,https://picsum.photos/seed/zapatos-nike/600/600,Zapatos deportivos para correr,69.99
+Camiseta Algodón,15.50,100,CAM-002,Ropa,https://picsum.photos/seed/camiseta/600/600,Camiseta de algodón 100%,
+Pantalón Jean,29.99,30,PAN-003,Ropa,https://picsum.photos/seed/pantalon/600/600,Pantalón jean clásico,
+`
+
+function statusBadge(status: string) {
+  if (status === 'ACTIVE') return <Badge className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">Activo</Badge>
+  if (status === 'DRAFT') return <Badge className="bg-amber-100 text-amber-700 hover:bg-amber-100">Borrador</Badge>
+  if (status === 'ARCHIVED') return <Badge variant="outline">Archivado</Badge>
+  return <Badge variant="outline">{status || '—'}</Badge>
+}
+
+function ProductosTab() {
+  const toast = useAppStore((s) => s.toast)
+  const [products, setProducts] = useState<any[]>([])
+  const [categories, setCategories] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+  const [search, setSearch] = useState('')
+  const [page, setPage] = useState(1)
+  const [csvText, setCsvText] = useState('')
+  const [importing, setImporting] = useState(false)
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [dialogKey, setDialogKey] = useState(0)
+  const [editing, setEditing] = useState<any | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<any | null>(null)
+  const [deleting, setDeleting] = useState(false)
+
+  const PAGE_SIZE = 20
+
+  const fetchProducts = useCallback(async () => {
+    setLoading(true)
+    try {
+      const res = await fetch('/api/products/mine')
+      const d = await res.json()
+      if (res.ok && Array.isArray(d)) setProducts(d)
+      else {
+        if (d?.error) toast(d.error, 'error')
+        setProducts([])
+      }
+    } catch {
+      setProducts([])
+    } finally {
+      setLoading(false)
+    }
+  }, [toast])
+
+  const fetchCategories = useCallback(async () => {
+    try {
+      const res = await fetch('/api/categories')
+      const d = await res.json()
+      if (res.ok && Array.isArray(d)) {
+        // Aplanar: top-level + children
+        const flat: { id: string; name: string }[] = []
+        for (const c of d) {
+          flat.push({ id: c.id, name: c.name })
+          if (Array.isArray(c.children)) {
+            for (const ch of c.children) flat.push({ id: ch.id, name: `${c.name} / ${ch.name}` })
+          }
+        }
+        setCategories(flat)
+      } else setCategories([])
+    } catch {
+      setCategories([])
+    }
+  }, [])
+
+  useEffect(() => {
+    fetchProducts()
+    fetchCategories()
+  }, [fetchProducts, fetchCategories])
+
+  // Stats
+  const total = products.length
+  const active = products.filter((p) => p.status === 'ACTIVE').length
+  const outOfStock = products.filter((p) => (p.stock ?? 0) <= 0).length
+  const inventoryValue = products.reduce((s, p) => s + (p.price || 0) * (p.stock || 0), 0)
+
+  // Filtro + paginación
+  const filtered = products.filter((p) =>
+    !search || p.name?.toLowerCase().includes(search.toLowerCase())
+  )
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
+  const safePage = Math.min(Math.max(1, page), totalPages)
+  const paged = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
+
+  const onSearchChange = (v: string) => {
+    setSearch(v)
+    setPage(1)
+  }
+
+  const goToPage = (p: number) => setPage(Math.min(Math.max(1, p), totalPages))
+
+  const downloadTemplate = () => {
+    const blob = new Blob([PRODUCT_CSV_TEMPLATE], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'plantilla-productos.csv'
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+    toast('Plantilla descargada', 'info')
+  }
+
+  const importCsv = async () => {
+    if (!csvText.trim()) {
+      toast('Pega el contenido CSV primero', 'error')
+      return
+    }
+    setImporting(true)
+    try {
+      const res = await fetch('/api/products/bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ csv: csvText }),
+      })
+      const d = await res.json()
+      if (!res.ok) {
+        toast(d?.error || 'Error al importar', 'error')
+        return
+      }
+      const msg = d.errors?.length
+        ? `${d.created || 0} productos importados · ${d.errors.length} con error`
+        : `${d.created || 0} productos importados`
+      toast(msg, d.errors?.length ? 'warning' : 'success')
+      if (d.errors?.length) {
+        console.warn('[productos-csv] errores:', d.errors)
+      }
+      setCsvText('')
+      fetchProducts()
+    } catch {
+      toast('Error al importar', 'error')
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  const openNew = () => {
+    setEditing(null)
+    setDialogKey((k) => k + 1)
+    setDialogOpen(true)
+  }
+
+  const openEdit = (product: any) => {
+    setEditing(product)
+    setDialogKey((k) => k + 1)
+    setDialogOpen(true)
+  }
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return
+    setDeleting(true)
+    try {
+      const res = await fetch(`/api/products/${deleteTarget.id}?permanent=true`, { method: 'DELETE' })
+      const d = await res.json()
+      if (!res.ok) {
+        toast(d?.error || 'Error al eliminar', 'error')
+        return
+      }
+      toast('Producto eliminado', 'success')
+      setDeleteTarget(null)
+      fetchProducts()
+    } catch {
+      toast('Error al eliminar', 'error')
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  const csvRowCount = csvText.trim() ? csvText.trim().split(/\r?\n/).filter(Boolean).length - 1 : 0
+
+  return (
+    <div className="space-y-6">
+      {/* Stats */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-2 text-emerald-600 mb-1">
+              <Package className="size-4" />
+              <span className="text-xs font-medium">Total productos</span>
+            </div>
+            <p className="text-2xl font-bold">{total}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-2 text-emerald-600 mb-1">
+              <CheckCircle2 className="size-4" />
+              <span className="text-xs font-medium">Activos</span>
+            </div>
+            <p className="text-2xl font-bold">{active}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-2 text-amber-600 mb-1">
+              <Eye className="size-4" />
+              <span className="text-xs font-medium">Agotados</span>
+            </div>
+            <p className="text-2xl font-bold">{outOfStock}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-2 text-emerald-600 mb-1">
+              <DollarSign className="size-4" />
+              <span className="text-xs font-medium">Valor inventario</span>
+            </div>
+            <p className="text-2xl font-bold">{fmtUsd(inventoryValue)}</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Importar CSV */}
+      <Card className="border-emerald-200 bg-emerald-50/40">
+        <CardHeader>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Upload className="size-4 text-emerald-600" />
+                Importar productos masivamente
+              </CardTitle>
+              <CardDescription className="text-sm">
+                Sube tus productos desde Excel/CSV. Descarga la plantilla, edítala y pégala aquí.
+              </CardDescription>
+            </div>
+            <Button variant="outline" onClick={downloadTemplate} className="shrink-0">
+              <FileDown className="size-4 mr-1" /> Descargar plantilla
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <Textarea
+            placeholder={`Pega aquí el contenido del CSV.\nPrimera línea: name,price,stock,sku,category,imageUrl,description,compareAtPrice`}
+            value={csvText}
+            onChange={(e) => setCsvText(e.target.value)}
+            rows={6}
+            className="font-mono text-xs"
+          />
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <p className="text-xs text-muted-foreground">
+              {csvRowCount > 0 ? `${csvRowCount} fila(s) detectada(s)` : 'Sin contenido'}
+            </p>
+            <Button onClick={importCsv} disabled={importing} className="shrink-0">
+              {importing ? <Loader2 className="size-4 mr-1 animate-spin" /> : <Upload className="size-4 mr-1" />}
+              Importar productos
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Mis productos */}
+      <Card>
+        <CardHeader>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <CardTitle className="text-base">Mis productos</CardTitle>
+              <CardDescription className="text-sm">{filtered.length} producto(s) mostrados</CardDescription>
+            </div>
+            <Button onClick={openNew} className="shrink-0">
+              <Plus className="size-4 mr-1" /> Nuevo producto
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="relative">
+            <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              placeholder="Buscar por nombre..."
+              value={search}
+              onChange={(e) => onSearchChange(e.target.value)}
+              className="pl-9"
+            />
+          </div>
+
+          {loading ? (
+            <div className="space-y-2">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <Skeleton key={i} className="h-12 w-full" />
+              ))}
+            </div>
+          ) : paged.length === 0 ? (
+            <div className="py-10 text-center text-muted-foreground text-sm">
+              {search ? 'Sin resultados para tu búsqueda.' : 'Aún no tienes productos. Crea o importa el primero.'}
+            </div>
+          ) : (
+            <>
+              <div className="rounded-md border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-14"></TableHead>
+                      <TableHead>Nombre</TableHead>
+                      <TableHead>Precio</TableHead>
+                      <TableHead>Stock</TableHead>
+                      <TableHead>Categoría</TableHead>
+                      <TableHead>Estado</TableHead>
+                      <TableHead className="text-right">Acciones</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {paged.map((p) => (
+                      <TableRow key={p.id}>
+                        <TableCell>
+                          {p.imageUrl ? (
+                            <img
+                              src={p.imageUrl}
+                              alt={p.name}
+                              className="size-10 rounded object-cover bg-muted"
+                            />
+                          ) : (
+                            <div className="size-10 rounded bg-muted flex items-center justify-center">
+                              <ImageIcon className="size-4 text-muted-foreground" />
+                            </div>
+                          )}
+                        </TableCell>
+                        <TableCell className="font-medium">{p.name}</TableCell>
+                        <TableCell>
+                          <div className="font-medium">{fmtUsd(p.price)}</div>
+                          {p.compareAtPrice ? (
+                            <span className="text-xs text-muted-foreground line-through">{fmtUsd(p.compareAtPrice)}</span>
+                          ) : null}
+                        </TableCell>
+                        <TableCell>
+                          <span className={cn('font-medium', (p.stock ?? 0) <= 0 ? 'text-amber-600' : 'text-emerald-600')}>
+                            {p.stock ?? 0}
+                          </span>
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="outline">{p.category?.name || '—'}</Badge>
+                        </TableCell>
+                        <TableCell>{statusBadge(p.status)}</TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            <Button size="sm" variant="ghost" onClick={() => openEdit(p)} aria-label="Editar producto">
+                              <Pencil className="size-4" />
+                            </Button>
+                            <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(p)} aria-label="Eliminar producto">
+                              <Trash2 className="size-4 text-amber-600" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+
+              {/* Paginación */}
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-2">
+                <p className="text-xs text-muted-foreground">
+                  Página {safePage} de {totalPages} · {filtered.length} total(es)
+                </p>
+                <div className="flex items-center gap-1">
+                  <Button size="sm" variant="outline" disabled={safePage <= 1} onClick={() => goToPage(safePage - 1)}>
+                    <ChevronLeft className="size-4" /> Anterior
+                  </Button>
+                  <Button size="sm" variant="outline" disabled={safePage >= totalPages} onClick={() => goToPage(safePage + 1)}>
+                    Siguiente <ChevronRight className="size-4" />
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Dialog Nuevo / Editar */}
+      <ProductDialog
+        key={dialogKey}
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        product={editing}
+        categories={categories}
+        onSaved={() => {
+          setDialogOpen(false)
+          fetchProducts()
+        }}
+      />
+
+      {/* Confirmar eliminación */}
+      <AlertDialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Eliminar producto</AlertDialogTitle>
+            <AlertDialogDescription>
+              ¿Seguro que deseas eliminar &quot;{deleteTarget?.name}&quot;? Esta acción es permanente y no se puede deshacer.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDelete} disabled={deleting}>
+              {deleting ? <Loader2 className="size-4 mr-1 animate-spin" /> : <Trash2 className="size-4 mr-1" />}
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  )
+}
+
+interface ProductDialogProps {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  product: any | null
+  categories: { id: string; name: string }[]
+  onSaved: () => void
+}
+
+function ProductDialog({ open, onOpenChange, product, categories, onSaved }: ProductDialogProps) {
+  const toast = useAppStore((s) => s.toast)
+  const [saving, setSaving] = useState(false)
+  const [form, setForm] = useState(() => {
+    if (product) {
+      return {
+        name: product.name || '',
+        description: product.description || '',
+        price: String(product.price ?? ''),
+        compareAtPrice: product.compareAtPrice ? String(product.compareAtPrice) : '',
+        stock: String(product.stock ?? 0),
+        sku: product.sku || '',
+        imageUrl: product.imageUrl || '',
+        categoryId: product.categoryId || '',
+        status: product.status || 'ACTIVE',
+      }
+    }
+    return {
+      name: '', description: '', price: '', compareAtPrice: '', stock: '0',
+      sku: '', imageUrl: '', categoryId: '', status: 'ACTIVE',
+    }
+  })
+
+  const submit = async () => {
+    if (!form.name.trim() || !form.price || !form.categoryId) {
+      toast('Completa nombre, precio y categoría', 'error')
+      return
+    }
+    setSaving(true)
+    try {
+      const payload = {
+        name: form.name.trim(),
+        description: form.description.trim() || null,
+        price: parseFloat(form.price),
+        compareAtPrice: form.compareAtPrice ? parseFloat(form.compareAtPrice) : null,
+        stock: parseInt(form.stock || '0', 10),
+        sku: form.sku.trim() || null,
+        imageUrl: form.imageUrl.trim() || null,
+        categoryId: form.categoryId,
+        status: form.status,
+      }
+      let res: Response
+      if (product) {
+        res = await fetch(`/api/products/${product.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        })
+      } else {
+        res = await fetch('/api/products', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        })
+      }
+      const d = await res.json()
+      if (!res.ok) {
+        toast(d?.error || 'Error al guardar', 'error')
+        return
+      }
+      toast(product ? 'Producto actualizado' : 'Producto creado', 'success')
+      onSaved()
+    } catch {
+      toast('Error al guardar', 'error')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{product ? 'Editar producto' : 'Nuevo producto'}</DialogTitle>
+          <DialogDescription>
+            {product ? 'Actualiza los datos del producto.' : 'Crea un nuevo producto para tu tienda.'}
+          </DialogDescription>
+        </DialogHeader>
+
+        <ScrollArea className="max-h-[60vh]">
+          <div className="space-y-3 pr-2">
+            <div>
+              <Label>Nombre *</Label>
+              <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Zapatos Deportivos" />
+            </div>
+            <div>
+              <Label>Descripción</Label>
+              <Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={3} placeholder="Descripción del producto" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>Precio *</Label>
+                <Input type="number" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} placeholder="49.99" />
+              </div>
+              <div>
+                <Label>Precio anterior</Label>
+                <Input type="number" step="0.01" value={form.compareAtPrice} onChange={(e) => setForm({ ...form, compareAtPrice: e.target.value })} placeholder="69.99 (opcional)" />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>Stock *</Label>
+                <Input type="number" value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} placeholder="50" />
+              </div>
+              <div>
+                <Label>SKU</Label>
+                <Input value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} placeholder="ZAP-001" />
+              </div>
+            </div>
+            <div>
+              <Label>URL de imagen</Label>
+              <Input value={form.imageUrl} onChange={(e) => setForm({ ...form, imageUrl: e.target.value })} placeholder="https://..." />
+            </div>
+            <div>
+              <Label>Categoría *</Label>
+              <Select value={form.categoryId} onValueChange={(v) => setForm({ ...form, categoryId: v })}>
+                <SelectTrigger><SelectValue placeholder="Selecciona una categoría" /></SelectTrigger>
+                <SelectContent>
+                  {categories.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {categories.length === 0 && (
+                <p className="text-xs text-amber-600 mt-1">No hay categorías disponibles. Pídele al admin que cree una.</p>
+              )}
+            </div>
+            <div>
+              <Label>Estado</Label>
+              <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ACTIVE">Activo</SelectItem>
+                  <SelectItem value="DRAFT">Borrador</SelectItem>
+                  <SelectItem value="ARCHIVED">Archivado</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </ScrollArea>
+
+        <Separator />
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancelar</Button>
+          <Button onClick={submit} disabled={saving}>
+            {saving ? <Loader2 className="size-4 mr-1 animate-spin" /> : <Plus className="size-4 mr-1" />}
+            {product ? 'Guardar cambios' : 'Crear producto'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+

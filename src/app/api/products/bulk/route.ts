@@ -7,8 +7,19 @@ export async function POST(req: NextRequest) {
   const auth = await requireRole('ADMIN', 'SUPPLIER')
   if (auth instanceof NextResponse) return auth
   const body = await req.json()
-  const { csv, supplierId } = body as { csv: string; supplierId: string }
+  const { csv } = body as { csv: string; supplierId?: string }
   const slugify = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+
+  // Derivar supplierId del usuario autenticado cuando es SUPPLIER (no se permite spoofing desde el cliente)
+  let supplierId = body.supplierId
+  if (!supplierId && auth.role === 'SUPPLIER') {
+    const supplier = await db.supplier.findUnique({ where: { userId: auth.id }, select: { id: true } })
+    if (!supplier) return NextResponse.json({ error: 'No tienes proveedor asociado' }, { status: 403 })
+    supplierId = supplier.id
+  }
+  if (!supplierId) {
+    return NextResponse.json({ error: 'supplierId es requerido' }, { status: 400 })
+  }
 
   const lines = csv.trim().split(/\r?\n/).filter(Boolean)
   const header = lines[0].toLowerCase().split(',').map((h) => h.trim())

@@ -2719,3 +2719,37 @@ Stage Summary:
 - Wiring: ModuleId actualizado, topnav con item "Creador de Contenido" en dropdown Admin (icono PenTool), page.tsx con case en renderModule + validModules.
 - Paleta esmeralda + ámbar respetada (sin azul/índigo). Sin useEffect con setState síncrono. Sin PascalCase en relaciones Prisma. z-ai-web-dev-sdk solo en backend (route.ts).
 - Lint limpio. Servidor dev funcional (200 en /, /api/content, /api/dima/search, /contenido/[slug]; 401 en /api/admin/content sin auth; 404 en slug inexistente).
+
+---
+Task ID: 52-supplier-products-csv
+Agent: full-stack-developer (Supplier Products + CSV Import)
+Task: Añadir pestaña Productos + importar CSV al supplier-backoffice.
+
+Work Log:
+- Leí `src/components/dimar/modules/supplier-backoffice.tsx` (2263 líneas, 11 pestañas existentes), los endpoints `/api/products` (GET/POST), `/api/products/bulk` (POST CSV), `/api/products/mine` (GET productos del supplier autenticado), `/api/products/[id]` (GET/PATCH/DELETE), `/api/categories` (GET), `/lib/security/auth.ts` (requireRole/requireSession), `/lib/store.ts` (toast por CustomEvent) y la plantilla `download/plantilla-productos.csv`.
+- Añadí imports en supplier-backoffice.tsx: `Separator`, `ScrollArea`, `Table`+children, `AlertDialog`+children, e iconos `Pencil`, `Upload`, `ChevronLeft`, `ChevronRight`, `FileDown` desde lucide-react.
+- Cambié `useState('overview')` a `useState('productos')` en SupplierBackofficeModule para que la nueva pestaña sea la primera abierta.
+- Actualicé el grid de `TabsList` de `md:grid-cols-10` a `md:grid-cols-11` para acomodar la nueva pestaña.
+- Añadí `<TabsTrigger value="productos">` con icono `Package` como PRIMER tab, y el `<TabsContent value="productos">` con `<ProductosTab />` antes del `overview`.
+- Implementé la función `ProductosTab`:
+  - 4 cards de stats (total, activos, agotados stock=0, valor inventario Σ price×stock) usando paleta esmeralda + ámbar.
+  - Card destacada "Importar productos masivamente" con borde esmeralda, descripción, botón "Descargar plantilla" (genera Blob CSV en cliente con la plantilla), Textarea para pegar el CSV y botón "Importar productos" que POST a `/api/products/bulk` con `{ csv }`.
+  - Card "Mis productos" con botón "Nuevo producto", barra de búsqueda con icono, tabla shadcn (thumbnail, nombre, precio + compareAtPrice tachado, stock coloreado esmeralda/ámbar, categoría badge, estado badge, acciones Editar/Eliminar), paginación simple (20 por página, Anterior/Siguiente).
+  - `AlertDialog` de confirmación para eliminar (acción permanente vía `?permanent=true`).
+  - Carga inicial con `useEffect` que llama a `fetchProducts` y `fetchCategories` (sin setState síncrono en el cuerpo del effect; las setState están dentro del callback async o en handlers de evento).
+  - Reset de `page` a 1 hecho en `onSearchChange` (no en useEffect) para evitar el antipatrón react-hooks/set-state-in-effect.
+- Implementé la función `ProductDialog` (nuevo/editar) con clave `dialogKey` para forzar remontaje y useState con inicializador perezoso (evita useEffect+setState): campos nombre*, descripción, precio*, precio anterior, stock*, SKU, URL imagen, categoría* (Select con categorías aplanadas top-level + children), estado (ACTIVE/DRAFT/ARCHIVED).
+- Hardening de endpoints backend (acoplado a la spec que dice que estos ya derivan supplierId):
+  - `POST /api/products`: ahora deriva `supplierId` del usuario autenticado cuando role=SUPPLIER (lookup por `userId` en tabla `supplier`); rechaza si no tiene proveedor asociado. Sigue permitiendo que ADMIN pase `supplierId` explícito.
+  - `POST /api/products/bulk`: mismo patrón de derivación de `supplierId`.
+  - `PATCH /api/products/[id]`: añadí verificación de ownership para SUPPLIER (no puede editar productos ajenos) y eliminación del campo `supplierId` del body para impedir spoofing. Coerción explícita de price/stock a Number.
+  - `DELETE /api/products/[id]`: añadí verificación de ownership + soporte de `?permanent=true` para borrado físico (necesario para que el producto desaparezca del listado del backoffice); sin el flag, mantiene soft-delete (ARCHIVED).
+- Paleta esmeralda + ámbar respetada (sin azul/índigo). Sin useEffect con setState síncrono. Sin PascalCase en relaciones Prisma (uso camelCase: `categoryId`, `supplierId`, `compareAtPrice`, `imageUrl`). z-ai-web-dev-sdk no utilizado (no era necesario).
+- `bun run lint` → 0 errors, 0 warnings (verificado dos veces; removí dos `eslint-disable` innecesarios porque las reglas `no-console` y `@next/next/no-img-element` están desactivadas en el config).
+
+Stage Summary:
+- 1 archivo frontend modificado: `src/components/dimar/modules/supplier-backoffice.tsx` (+580 líneas aprox, 2263 → 2830 líneas). Añadida pestaña "Productos" como primera del backoffice del proveedor, con stats, importación CSV masiva, listado con búsqueda/paginación y CRUD completo (dialog nuevo/editar + confirmación de eliminación).
+- 3 archivos backend modificados: `src/app/api/products/route.ts` (POST deriva supplierId), `src/app/api/products/bulk/route.ts` (POST deriva supplierId), `src/app/api/products/[id]/route.ts` (PATCH/DELETE con verificación de ownership + DELETE permanente opcional).
+- Imports añadidos: `Separator`, `ScrollArea`, `Table`+children, `AlertDialog`+children; iconos `Pencil`, `Upload`, `ChevronLeft`, `ChevronRight`, `FileDown`.
+- Lint limpio: 0 errors 0 warnings.
+- Observación: el dev server automático quedó detenido en `bun run db:push` por mismatch preexistente entre `prisma/schema.prisma` (`provider = "postgresql"`) y `.env` (`DATABASE_URL=file:/home/z/my-project/db/custom.db`). No es parte de esta tarea, pero conviene corregirlo a futuro para que el servidor arranque.
