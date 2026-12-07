@@ -47,7 +47,7 @@ export async function GET(req: NextRequest) {
     capacity?: { gte: number }
   } = { isActive: true }
   if (type && VALID_TYPES.includes(type)) where.type = type
-  if (city) where.city = { contains: city }
+  if (city) where.city = { contains: city, mode: 'insensitive' }
   if (guestsStr) {
     const g = parseInt(guestsStr, 10)
     if (!isNaN(g) && g > 0) where.capacity = { gte: g }

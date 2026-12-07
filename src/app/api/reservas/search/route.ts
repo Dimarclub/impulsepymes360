@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
     capacity?: { gte: number }
   } = { isActive: true }
   if (type) where.type = type
-  if (city) where.city = { contains: city }
+  if (city) where.city = { contains: city, mode: 'insensitive' }
   if (guests > 0) where.capacity = { gte: guests }
 
   const rooms = await db.room.findMany({

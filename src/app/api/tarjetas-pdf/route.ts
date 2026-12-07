@@ -25,7 +25,7 @@ export async function GET() {
   try {
     // Obtener proveedores de Santo Domingo
     const suppliers = await db.supplier.findMany({
-      where: { city: { contains: 'Santo Domingo' } },
+      where: { city: { contains: 'Santo Domingo', mode: 'insensitive' } },
       select: { id: true, companyName: true },
       take: 70,
     })

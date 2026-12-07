@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
       }
       let categoryId = row.categoryid || row.category
       if (!categoryId) {
-        const cat = await db.category.findFirst({ where: { name: { contains: row.categoria || 'General' } } })
+        const cat = await db.category.findFirst({ where: { name: { contains: row.categoria, mode: 'insensitive' || 'General' } } })
         categoryId = cat?.id
       }
       if (!categoryId) {

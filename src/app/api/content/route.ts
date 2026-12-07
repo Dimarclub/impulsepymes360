@@ -40,7 +40,7 @@ export async function GET(req: NextRequest) {
     if (category) where.category = category
     if (search) {
       where.OR = [
-        { title: { contains: search } },
+        { title: { contains: search, mode: 'insensitive' } },
         { content: { contains: search } },
         { tags: { contains: search } },
         { category: { contains: search } },
