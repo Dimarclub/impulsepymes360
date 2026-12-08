@@ -11,8 +11,8 @@ export async function GET() {
     select: {
       id: true, name: true, email: true, role: true, city: true, phone: true, affiliateCode: true,
     },
-    orderBy: { createdAt: 'asc' },
-    take: 20,
+    orderBy: { createdAt: 'desc' },
+    take: 500,
   })
   return NextResponse.json(users)
 }
