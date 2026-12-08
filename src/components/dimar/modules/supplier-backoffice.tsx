@@ -55,7 +55,7 @@ export function SupplierBackofficeModule() {
       </div>
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="grid w-full grid-cols-3 md:grid-cols-11 max-w-3xl">
+        <TabsList className="grid w-full grid-cols-3 md:grid-cols-6 lg:grid-cols-11 max-w-4xl overflow-x-auto">
           <TabsTrigger value="productos"><Package className="size-4 md:mr-1.5" /><span className="hidden md:inline">Productos</span></TabsTrigger>
           <TabsTrigger value="overview"><Store className="size-4 md:mr-1.5" /><span className="hidden md:inline">Resumen</span></TabsTrigger>
           <TabsTrigger value="marketing"><Megaphone className="size-4 md:mr-1.5" /><span className="hidden md:inline">Marketing</span></TabsTrigger>
