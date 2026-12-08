@@ -9,6 +9,7 @@ import {
   Gift,
   Megaphone,
   Store,
+  Loader2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -254,12 +255,14 @@ export function MarketplaceModule() {
               <div className="relative hidden sm:block">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
                 <Input
-                  placeholder="Buscar..."
+                  placeholder="Buscar productos..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }}
                   className="pl-9 w-40 lg:w-56"
                   aria-label="Buscar productos"
                 />
+                {loading && <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 size-4 animate-spin text-muted-foreground" />}
               </div>
               <Select value={sort} onValueChange={setSort}>
                 <SelectTrigger className="w-36 sm:w-40">
@@ -286,6 +289,7 @@ export function MarketplaceModule() {
               className="pl-9"
               aria-label="Buscar productos"
             />
+            {loading && <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 size-4 animate-spin text-muted-foreground" />}
           </div>
 
           {loading ? (
