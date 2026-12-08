@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
     where,
     orderBy,
     take: limit,
-    include: { category: true, supplier: true },
+    include: { category: true },
   })
   return NextResponse.json(products)
 }
