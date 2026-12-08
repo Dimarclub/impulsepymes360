@@ -16,7 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Plus, Save, Loader2, Trash2, Edit, Eye, EyeOff, Image as ImageIcon, Users } from 'lucide-react'
+import { Plus, Save, Loader2, Trash2, Edit, Eye, EyeOff, Image as ImageIcon, Users, QrCode } from 'lucide-react'
 import { useAppStore } from '@/lib/store'
 import { ImageUpload } from '@/components/dimar/image-upload'
 import { VEHICLE_LABELS, type UserRole } from '@/lib/types'
@@ -145,6 +145,16 @@ export function SiteAdminModule() {
                   </Badge>
                   {u.affiliateCode && (
                     <span className="text-[10px] text-muted-foreground font-mono hidden sm:inline">{u.affiliateCode}</span>
+                  )}
+                  {u.role === 'SUPPLIER' && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="shrink-0"
+                      onClick={() => window.open(`/tarjeta-individual.html?email=${encodeURIComponent(u.email)}`, '_blank')}
+                    >
+                      <QrCode className="size-4 mr-1" /> QR
+                    </Button>
                   )}
                 </div>
               ))}
