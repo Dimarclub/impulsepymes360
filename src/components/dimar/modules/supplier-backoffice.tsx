@@ -55,18 +55,18 @@ export function SupplierBackofficeModule() {
       </div>
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="grid w-full grid-cols-3 md:grid-cols-6 lg:grid-cols-11 max-w-4xl overflow-x-auto">
-          <TabsTrigger value="productos"><Package className="size-4 md:mr-1.5" /><span className="hidden md:inline">Productos</span></TabsTrigger>
-          <TabsTrigger value="overview"><Store className="size-4 md:mr-1.5" /><span className="hidden md:inline">Resumen</span></TabsTrigger>
-          <TabsTrigger value="marketing"><Megaphone className="size-4 md:mr-1.5" /><span className="hidden md:inline">Marketing</span></TabsTrigger>
-          <TabsTrigger value="logistics"><Truck className="size-4 md:mr-1.5" /><span className="hidden md:inline">Logística</span></TabsTrigger>
-          <TabsTrigger value="tasks"><CheckCircle2 className="size-4 md:mr-1.5" /><span className="hidden md:inline">Tareas</span></TabsTrigger>
-          <TabsTrigger value="tools"><Zap className="size-4 md:mr-1.5" /><span className="hidden md:inline">Herramientas</span></TabsTrigger>
-          <TabsTrigger value="ofertas"><Tag className="size-4 md:mr-1.5" /><span className="hidden md:inline">Ofertas</span></TabsTrigger>
-          <TabsTrigger value="cpa"><Award className="size-4 md:mr-1.5" /><span className="hidden md:inline">Tareas CPA</span></TabsTrigger>
-          <TabsTrigger value="pos"><ShoppingCart className="size-4 md:mr-1.5" /><span className="hidden md:inline">POS</span></TabsTrigger>
-          <TabsTrigger value="dima-frases"><Sparkles className="size-4 md:mr-1.5" /><span className="hidden md:inline">Dima · Frases</span></TabsTrigger>
-          <TabsTrigger value="dima-sucursales"><MapPin className="size-4 md:mr-1.5" /><span className="hidden md:inline">Dima · Sucursales</span></TabsTrigger>
+        <TabsList className="flex flex-wrap w-full gap-1 h-auto bg-muted/50 p-1 rounded-lg">
+          <TabsTrigger value="productos" className="flex-1 min-w-[80px]"><Package className="size-4 md:mr-1.5" /><span className="hidden md:inline">Productos</span></TabsTrigger>
+          <TabsTrigger value="overview" className="flex-1 min-w-[80px]"><Store className="size-4 md:mr-1.5" /><span className="hidden md:inline">Resumen</span></TabsTrigger>
+          <TabsTrigger value="marketing" className="flex-1 min-w-[80px]"><Megaphone className="size-4 md:mr-1.5" /><span className="hidden md:inline">Marketing</span></TabsTrigger>
+          <TabsTrigger value="logistics" className="flex-1 min-w-[80px]"><Truck className="size-4 md:mr-1.5" /><span className="hidden md:inline">Logística</span></TabsTrigger>
+          <TabsTrigger value="tasks" className="flex-1 min-w-[80px]"><CheckCircle2 className="size-4 md:mr-1.5" /><span className="hidden md:inline">Tareas</span></TabsTrigger>
+          <TabsTrigger value="tools" className="flex-1 min-w-[80px]"><Zap className="size-4 md:mr-1.5" /><span className="hidden md:inline">Herramientas</span></TabsTrigger>
+          <TabsTrigger value="ofertas" className="flex-1 min-w-[80px]"><Tag className="size-4 md:mr-1.5" /><span className="hidden md:inline">Ofertas</span></TabsTrigger>
+          <TabsTrigger value="cpa" className="flex-1 min-w-[80px]"><Award className="size-4 md:mr-1.5" /><span className="hidden md:inline">Tareas CPA</span></TabsTrigger>
+          <TabsTrigger value="pos" className="flex-1 min-w-[80px]"><ShoppingCart className="size-4 md:mr-1.5" /><span className="hidden md:inline">POS</span></TabsTrigger>
+          <TabsTrigger value="dima-frases" className="flex-1 min-w-[80px]"><Sparkles className="size-4 md:mr-1.5" /><span className="hidden md:inline">Dima · Frases</span></TabsTrigger>
+          <TabsTrigger value="dima-sucursales" className="flex-1 min-w-[80px]"><MapPin className="size-4 md:mr-1.5" /><span className="hidden md:inline">Dima · Sucursales</span></TabsTrigger>
         </TabsList>
 
         <TabsContent value="productos" className="mt-4"><ProductosTab /></TabsContent>
