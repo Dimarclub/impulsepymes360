@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useAppStore } from '@/lib/store'
 import { AppSessionProvider } from '@/components/dimar/auth/auth-provider'
 import { GlobalErrorBoundary } from '@/components/dimar/error-boundary'
@@ -83,6 +83,17 @@ function HomeContent() {
   const setModule = useAppStore((s) => s.setModule)
   const currentUser = useAppStore((s) => s.currentUser)
   const role = currentUser?.role
+  const clearCart = useAppStore((s) => s.clearCart)
+
+  // Limpiar carrito cuando cambia de usuario (login/logout/switch)
+  const prevUserId = useRef<string | null>(null)
+  useEffect(() => {
+    const currentId = currentUser?.id || null
+    if (prevUserId.current !== null && prevUserId.current !== currentId) {
+      clearCart()
+    }
+    prevUserId.current = currentId
+  }, [currentUser?.id, clearCart])
 
   // Detectar ?module=X en la URL y activar ese módulo
   // Ej: dimarclub.com/?module=tienda → activa el módulo marketplace
