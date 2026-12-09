@@ -94,10 +94,9 @@ const StripeProvider: PaymentProvider = {
 }
 
 export function getPaymentProvider(): PaymentProvider {
-  const provider = process.env.PAYMENT_PROVIDER || 'test'
-  if (provider === 'stripe' && process.env.STRIPE_SECRET_KEY) {
-    return StripeProvider
-  }
+  // Forzar modo test (no usar Stripe hasta que esté configurado correctamente)
+  // Para activar Stripe: configurar STRIPE_SECRET_KEY + PAYMENT_PROVIDER=stripe
+  // y quitar este return forzado
   return TestProvider
 }
 
