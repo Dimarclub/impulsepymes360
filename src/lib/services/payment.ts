@@ -35,9 +35,9 @@ const TestProvider: PaymentProvider = {
     }
   },
   async confirm(paymentIntentId) {
-    // Simula latencia y éxito (95% éxito)
+    // Simula latencia y SIEMPRE éxito (modo test)
     await new Promise((r) => setTimeout(r, 800))
-    const success = Math.random() > 0.05
+    const success = true
     return {
       success,
       transactionId: paymentIntentId,

@@ -3,7 +3,7 @@ import { db } from '@/lib/db'
 import { createOrderCommissions } from '@/lib/commissions'
 import { requireSession } from '@/lib/security/auth'
 import { getPaymentProvider } from '@/lib/services/payment'
-import { notifyOrderReceived } from '@/lib/services/notifications'
+import { notifyOrderReceived, notify } from '@/lib/services/notifications'
 
 export async function POST(req: NextRequest) {
   const auth = await requireSession()
@@ -32,13 +32,39 @@ export async function POST(req: NextRequest) {
     for (const item of order.items) {
       await tx.product.update({ where: { id: item.productId }, data: { stock: { decrement: item.quantity } } })
     }
-    // Mismas reglas que /api/orders: 1 % a 3 niveles, idempotente
+    // Comisiones de red (1% x 3 niveles)
     await createOrderCommissions(tx, { orderId, buyerId: order.userId, base: order.subtotal })
+
+    // Crear delivery para logística (si hay productos del marketplace)
+    if (order.subtotal > 0) {
+      // Obtener el supplier del primer item para la dirección de retiro
+      const firstItem = await tx.orderItem.findFirst({
+        where: { orderId },
+        include: { product: { include: { supplier: true } } },
+      })
+      const pickupAddress = firstItem?.product?.supplier
+        ? `${firstItem.product.supplier.companyName} — ${firstItem.product.supplier.address || firstItem.product.supplier.city || 'Por coordinar'}`
+        : 'Por coordinar'
+
+      await tx.delivery.create({
+        data: {
+          orderId,
+          status: 'PENDING',
+          pickupAddress,
+          deliveryAddress: order.shippingAddress || 'Por coordinar',
+          estimatedPrice: 0,
+        },
+      })
+    }
   })
 
   const buyer = await db.user.findUnique({ where: { id: order.userId } })
+
   // Notificar a proveedores
-  const items = await db.orderItem.findMany({ where: { orderId }, include: { product: { include: { supplier: { include: { user: true } } } } } })
+  const items = await db.orderItem.findMany({
+    where: { orderId },
+    include: { product: { include: { supplier: { include: { user: true } } } } },
+  })
   const notified = new Set<string>()
   for (const item of items) {
     const su = item.product?.supplier?.user
@@ -46,6 +72,29 @@ export async function POST(req: NextRequest) {
       notified.add(su.id)
       notifyOrderReceived(su.id, order.orderNumber, order.total, buyer?.name || 'Cliente').catch(() => {})
     }
+  }
+
+  // Notificar al comprador
+  notify({
+    userId: order.userId,
+    type: 'ORDER_RECEIVED',
+    title: `¡Pedido ${order.orderNumber} confirmado!`,
+    message: `Tu pedido por $${order.total.toFixed(2)} fue confirmado. Estamos preparando tu envío.`,
+    link: '/?module=marketplace',
+  }).catch(() => {})
+
+  // Notificar a todos los ADMIN
+  const admins = await db.user.findMany({ where: { role: 'ADMIN' }, select: { id: true } })
+  if (admins.length > 0) {
+    await db.notification.createMany({
+      data: admins.map((a) => ({
+        userId: a.id,
+        type: 'ORDER_RECEIVED',
+        title: `Nuevo pedido ${order.orderNumber}`,
+        message: `Pedido de ${buyer?.name || 'cliente'} por $${order.total.toFixed(2)} (${items.length} items). Requiere asignar mensajero en Logística.`,
+        link: '/?module=logistics',
+      })),
+    })
   }
 
   return NextResponse.json({ success: true, orderId, orderNumber: order.orderNumber, transactionId: result.transactionId, provider: result.provider })
