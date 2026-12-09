@@ -92,6 +92,7 @@ export function TopNav() {
   const handleLogout = async () => {
     await signOut({ redirect: false })
     setUser(null)
+    useAppStore.getState().clearCart()
     toast('Sesión cerrada', 'info')
   }
 
