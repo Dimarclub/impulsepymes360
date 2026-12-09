@@ -76,7 +76,7 @@ export function SiteAdminModule() {
         fetch('/api/settings?key=marquee_text').then((r) => r.json()).catch(() => ({ value: '' })),
         fetch('/api/settings?key=contact_phone').then((r) => r.json()).catch(() => ({ value: '' })),
         fetch('/api/settings?key=site_logo_url').then((r) => r.json()).catch(() => ({ value: '' })),
-        fetch('/api/banners').then((r) => r.ok ? r.json() : []).catch(() => []),
+        fetch('/api/banners?all=true').then((r) => r.ok ? r.json() : []).catch(() => []),
         fetch('/api/brand-logos').then((r) => r.ok ? r.json() : []).catch(() => []),
         fetch('/api/users').then((r) => r.ok ? r.json() : []).catch(() => []),
       ])
@@ -169,10 +169,18 @@ export function SiteAdminModule() {
         <CardContent>
           {banners.length === 0 ? <p className="text-center text-sm text-muted-foreground py-8">No hay banners.</p> : (
             <div className="space-y-3">{banners.map((b) => (
-              <div key={b.id} className="flex items-center gap-3 rounded-lg border p-3">
+              <div key={b.id} className={`flex items-center gap-3 rounded-lg border p-3 ${!b.active ? 'opacity-50 bg-muted/30' : ''}`}>
                 <div className="size-16 rounded bg-muted overflow-hidden shrink-0">{b.imageUrl ? <img src={b.imageUrl} alt="" className="w-full h-full object-cover" /> : <ImageIcon className="size-8 m-auto text-muted-foreground mt-4" />}</div>
-                <div className="flex-1 min-w-0"><p className="font-medium text-sm truncate">{b.title}</p><p className="text-xs text-muted-foreground">{b.width}×{b.height}px · {b.linkUrl || 'sin enlace'}</p></div>
-                <Button variant="ghost" size="icon" onClick={() => toggleBanner(b)}>{b.active ? <Eye className="size-4" /> : <EyeOff className="size-4" />}</Button>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <p className="font-medium text-sm truncate">{b.title}</p>
+                    <Badge variant={b.active ? 'default' : 'secondary'} className="text-[9px] shrink-0">
+                      {b.active ? 'Activo' : 'Oculto'}
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-muted-foreground">{b.width}×{b.height}px · {b.linkUrl || 'sin enlace'}</p>
+                </div>
+                <Button variant="ghost" size="icon" onClick={() => toggleBanner(b)} title={b.active ? 'Ocultar' : 'Mostrar'}>{b.active ? <Eye className="size-4" /> : <EyeOff className="size-4" />}</Button>
                 <Button variant="ghost" size="icon" onClick={() => { setEditingBanner(b); setBannerDialog(true) }}><Edit className="size-4" /></Button>
                 <Button variant="ghost" size="icon" onClick={() => deleteBanner(b.id)}><Trash2 className="size-4 text-red-500" /></Button>
               </div>
