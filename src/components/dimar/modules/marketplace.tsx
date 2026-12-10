@@ -132,7 +132,7 @@ export function MarketplaceModule() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" data-debug-mainbanners={mainBanners.length} data-debug-cats={categories.length}>
       {/* ===== Anuncio HEADER (si existe) ===== */}
       {headerAd && (
         <section>
