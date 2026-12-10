@@ -176,15 +176,18 @@ export function CartDrawer() {
         provider: intent.provider,
       }))
       if (!confirmRes.ok || !confirm.success) {
-        toast('Pago rechazado, intenta de nuevo', 'error')
+        // Mostrar el mensaje real del backend si existe
+        const backendMsg = (confirm as { error?: string; warning?: string }).error
+        toast(backendMsg || 'Pago rechazado, intenta de nuevo', 'error')
         setStage('idle')
         return
       }
-      // 4. Éxito
+      // Éxito (incluso con warning de envío)
       clearCart()
       setOpen(false)
       setStage('idle')
-      toast(`¡Pago exitoso! Pedido ${confirm.orderNumber}`, 'success')
+      const warning = (confirm as { warning?: string }).warning
+      toast(warning || `¡Pago exitoso! Pedido ${confirm.orderNumber}`, 'success')
     } catch {
       toast('Error al procesar el pago', 'error')
       setStage('idle')
