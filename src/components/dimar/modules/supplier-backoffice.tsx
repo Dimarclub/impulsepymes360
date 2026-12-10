@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useMemo } from 'react'
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
 } from '@/components/ui/card'
@@ -37,6 +37,7 @@ import {
   Award, DollarSign, Eye, Pause, Play, Video,
   ShoppingCart, Search, Minus, Printer, Receipt, Banknote, CreditCard, Smartphone, Building2,
   Bot, Sparkles, Navigation, Pencil, Upload, ChevronLeft, ChevronRight, FileDown,
+  ShoppingBag, Clock, Phone as PhoneIcon, RefreshCw,
 } from 'lucide-react'
 import { useAppStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
@@ -45,7 +46,17 @@ import { OnboardingTasksPanel } from '@/components/dimar/onboarding-tasks-panel'
 const fmtUsd = (n: number) => `$${(n || 0).toFixed(2)}`
 
 export function SupplierBackofficeModule() {
-  const [tab, setTab] = useState('productos')
+  // Al cargar, si hay un tab pendiente en sessionStorage (ej: viene de "Gestionar" en alertas), usarlo
+  const [tab, setTab] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const pending = window.sessionStorage.getItem('supplierBackofficeTab')
+      if (pending) {
+        window.sessionStorage.removeItem('supplierBackofficeTab')
+        return pending
+      }
+    }
+    return 'productos'
+  })
 
   return (
     <div className="space-y-6 p-4 md:p-6 lg:p-8 max-w-[1320px] mx-auto">
@@ -57,6 +68,7 @@ export function SupplierBackofficeModule() {
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="flex flex-wrap w-full gap-1 h-auto bg-muted/50 p-1 rounded-lg">
           <TabsTrigger value="productos" className="flex-1 min-w-[80px]"><Package className="size-4 md:mr-1.5" /><span className="hidden md:inline">Productos</span></TabsTrigger>
+          <TabsTrigger value="pedidos" className="flex-1 min-w-[80px]"><ShoppingBag className="size-4 md:mr-1.5" /><span className="hidden md:inline">Pedidos</span></TabsTrigger>
           <TabsTrigger value="overview" className="flex-1 min-w-[80px]"><Store className="size-4 md:mr-1.5" /><span className="hidden md:inline">Resumen</span></TabsTrigger>
           <TabsTrigger value="marketing" className="flex-1 min-w-[80px]"><Megaphone className="size-4 md:mr-1.5" /><span className="hidden md:inline">Marketing</span></TabsTrigger>
           <TabsTrigger value="logistics" className="flex-1 min-w-[80px]"><Truck className="size-4 md:mr-1.5" /><span className="hidden md:inline">Logística</span></TabsTrigger>
@@ -70,6 +82,7 @@ export function SupplierBackofficeModule() {
         </TabsList>
 
         <TabsContent value="productos" className="mt-4"><ProductosTab /></TabsContent>
+        <TabsContent value="pedidos" className="mt-4"><PedidosTab /></TabsContent>
         <TabsContent value="overview" className="mt-4"><OverviewTab /></TabsContent>
         <TabsContent value="marketing" className="mt-4"><MarketingTab /></TabsContent>
         <TabsContent value="logistics" className="mt-4"><LogisticsTab /></TabsContent>
@@ -81,6 +94,362 @@ export function SupplierBackofficeModule() {
         <TabsContent value="dima-frases" className="mt-4"><DimaFrasesTab /></TabsContent>
         <TabsContent value="dima-sucursales" className="mt-4"><DimaSucursalesTab /></TabsContent>
       </Tabs>
+    </div>
+  )
+}
+
+// ============ PEDIDOS (para armar/despachar) ============
+function PedidosTab() {
+  const toast = useAppStore((s) => s.toast)
+  const setModule = useAppStore((s) => s.setModule)
+  const [orders, setOrders] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+  const [filter, setFilter] = useState<'PENDING' | 'CONFIRMED' | 'ALL'>('CONFIRMED')
+  const [expandedId, setExpandedId] = useState<string | null>(null)
+
+  const fetchOrders = useCallback(async () => {
+    setLoading(true)
+    try {
+      const res = await fetch('/api/suppliers/my-orders')
+      if (!res.ok) {
+        setOrders([])
+        return
+      }
+      const data = await res.json()
+      setOrders(Array.isArray(data) ? data : [])
+    } catch {
+      setOrders([])
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    fetchOrders()
+  }, [fetchOrders])
+
+  // Filtrar pedidos por estado
+  const filteredOrders = useMemo(() => {
+    if (filter === 'ALL') return orders
+    return orders.filter((o) => o.status === filter)
+  }, [orders, filter])
+
+  // Stats
+  const stats = useMemo(() => {
+    const pending = orders.filter((o) => o.status === 'PENDING' || o.status === 'CONFIRMED').length
+    const shipped = orders.filter((o) => o.status === 'SHIPPED' || o.status === 'IN_TRANSIT').length
+    const delivered = orders.filter((o) => o.status === 'DELIVERED').length
+    const totalRevenue = orders
+      .filter((o) => o.status !== 'CANCELLED')
+      .reduce((s, o) => s + (o.total || 0), 0)
+    return { pending, shipped, delivered, totalRevenue }
+  }, [orders])
+
+  const fmtDate = (iso: string) => {
+    try {
+      return new Date(iso).toLocaleString('es-EC', {
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    } catch {
+      return iso
+    }
+  }
+
+  const statusLabels: Record<string, string> = {
+    PENDING: 'Pendiente',
+    CONFIRMED: 'Confirmado',
+    SHIPPED: 'Enviado',
+    IN_TRANSIT: 'En camino',
+    DELIVERED: 'Entregado',
+    CANCELLED: 'Cancelado',
+  }
+
+  const statusBadges: Record<string, string> = {
+    PENDING: 'bg-amber-100 text-amber-700 border-amber-300',
+    CONFIRMED: 'bg-sky-100 text-sky-700 border-sky-300',
+    SHIPPED: 'bg-violet-100 text-violet-700 border-violet-300',
+    IN_TRANSIT: 'bg-orange-100 text-orange-700 border-orange-300',
+    DELIVERED: 'bg-emerald-100 text-emerald-700 border-emerald-300',
+    CANCELLED: 'bg-red-100 text-red-700 border-red-300',
+  }
+
+  const deliveryStatusLabels: Record<string, string> = {
+    PENDING: 'Por asignar mensajero',
+    ASSIGNED: 'Mensajero asignado',
+    PICKED_UP: 'Recogido',
+    IN_TRANSIT: 'En camino',
+    DELIVERED: 'Entregado',
+    FAILED: 'Fallido',
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Header con stats */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <Card>
+          <CardContent className="p-4 text-center">
+            <Package className="size-5 mx-auto text-amber-600 mb-1" />
+            <p className="text-2xl font-bold">{stats.pending}</p>
+            <p className="text-xs text-muted-foreground">Por despachar</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4 text-center">
+            <Truck className="size-5 mx-auto text-violet-600 mb-1" />
+            <p className="text-2xl font-bold">{stats.shipped}</p>
+            <p className="text-xs text-muted-foreground">En ruta</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4 text-center">
+            <CheckCircle2 className="size-5 mx-auto text-emerald-600 mb-1" />
+            <p className="text-2xl font-bold">{stats.delivered}</p>
+            <p className="text-xs text-muted-foreground">Entregados</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4 text-center">
+            <DollarSign className="size-5 mx-auto text-primary mb-1" />
+            <p className="text-2xl font-bold">{fmtUsd(stats.totalRevenue)}</p>
+            <p className="text-xs text-muted-foreground">Ventas totales</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Filtros */}
+      <div className="flex items-center gap-2 flex-wrap">
+        <Button
+          variant={filter === 'CONFIRMED' ? 'default' : 'outline'}
+          size="sm"
+          onClick={() => setFilter('CONFIRMED')}
+        >
+          Por despachar
+        </Button>
+        <Button
+          variant={filter === 'PENDING' ? 'default' : 'outline'}
+          size="sm"
+          onClick={() => setFilter('PENDING')}
+        >
+          Pendientes
+        </Button>
+        <Button
+          variant={filter === 'ALL' ? 'default' : 'outline'}
+          size="sm"
+          onClick={() => setFilter('ALL')}
+        >
+          Todos ({orders.length})
+        </Button>
+        <Button variant="ghost" size="sm" onClick={fetchOrders} className="ml-auto">
+          <RefreshCw className="size-4 mr-1" /> Actualizar
+        </Button>
+      </div>
+
+      {/* Lista de pedidos */}
+      {loading ? (
+        <div className="space-y-3">
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-24 w-full" />
+        </div>
+      ) : filteredOrders.length === 0 ? (
+        <Card>
+          <CardContent className="py-12 text-center">
+            <ShoppingBag className="size-12 mx-auto text-muted-foreground mb-3 opacity-30" />
+            <p className="font-medium">No hay pedidos para mostrar</p>
+            <p className="text-sm text-muted-foreground mt-1">
+              Cuando un cliente compre tus productos, los pedidos aparecerán aquí con
+              todo el detalle para que los armes y prepares.
+            </p>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="space-y-3">
+          {filteredOrders.map((order) => {
+            const isExpanded = expandedId === order.id
+            const items = order.items || []
+            const itemsCount = items.reduce((s: number, i: any) => s + i.quantity, 0)
+            const delivery = order.delivery
+            const courier = delivery?.courier
+            return (
+              <Card key={order.id} className="overflow-hidden">
+                <button
+                  onClick={() => setExpandedId(isExpanded ? null : order.id)}
+                  className="w-full text-left p-4 hover:bg-muted/30 transition-colors"
+                >
+                  <div className="flex items-start justify-between gap-3 flex-wrap">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <div className="size-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                        <Package className="size-5 text-primary" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-semibold text-sm">
+                          {order.orderNumber}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {order.user?.name || 'Cliente'} · {itemsCount} {itemsCount === 1 ? 'artículo' : 'artículos'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <Badge variant="outline" className={cn('shrink-0', statusBadges[order.status] || '')}>
+                        {statusLabels[order.status] || order.status}
+                      </Badge>
+                      {order.paymentMethod === 'CONTRA_ENTREGA' && (
+                        <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-300 shrink-0">
+                          Contra entrega
+                        </Badge>
+                      )}
+                      <p className="text-sm font-bold tabular-nums">{fmtUsd(order.total)}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 mt-2 text-xs text-muted-foreground">
+                    <Clock className="size-3.5" />
+                    {fmtDate(order.createdAt)}
+                    <ChevronRight className={cn('size-4 ml-auto transition-transform', isExpanded && 'rotate-90')} />
+                  </div>
+                </button>
+
+                {/* Detalle expandible */}
+                {isExpanded && (
+                  <div className="border-t bg-muted/20 p-4 space-y-4">
+                    {/* Productos a armar */}
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2 flex items-center gap-1.5">
+                        <Package className="size-3.5" /> Productos a armar
+                      </p>
+                      <div className="space-y-2">
+                        {items.map((item: any) => (
+                          <div key={item.id} className="flex items-center gap-3 rounded-lg border bg-card p-2">
+                            <div className="size-12 rounded-md overflow-hidden bg-muted shrink-0">
+                              {item.product?.imageUrl ? (
+                                <img
+                                  src={item.product.imageUrl}
+                                  alt={item.product.name}
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <div className="w-full h-full flex items-center justify-center">
+                                  <Package className="size-5 text-muted-foreground" />
+                                </div>
+                              )}
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm font-medium truncate">{item.product?.name || 'Producto'}</p>
+                              <p className="text-xs text-muted-foreground">
+                                {item.quantity} × {fmtUsd(item.price)}
+                              </p>
+                            </div>
+                            <p className="text-sm font-semibold tabular-nums">
+                              {fmtUsd(item.price * item.quantity)}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Datos del cliente */}
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2 flex items-center gap-1.5">
+                        <User className="size-3.5" /> Cliente
+                      </p>
+                      <div className="rounded-lg border bg-card p-3 space-y-1 text-sm">
+                        <p className="font-medium">{order.user?.name || 'Sin nombre'}</p>
+                        {order.user?.email && (
+                          <p className="text-xs text-muted-foreground">{order.user.email}</p>
+                        )}
+                        {order.user?.phone && (
+                          <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+                            <PhoneIcon className="size-3" /> {order.user.phone}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Dirección de entrega */}
+                    {order.shippingAddress && (
+                      <div>
+                        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2 flex items-center gap-1.5">
+                          <MapPin className="size-3.5" /> Dirección de entrega
+                        </p>
+                        <div className="rounded-lg border bg-card p-3 text-sm">
+                          <p>{order.shippingAddress}</p>
+                          {order.city && (
+                            <p className="text-xs text-muted-foreground mt-1">{order.city}</p>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Estado del envío */}
+                    {delivery && (
+                      <div>
+                        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2 flex items-center gap-1.5">
+                          <Truck className="size-3.5" /> Estado del envío
+                        </p>
+                        <div className="rounded-lg border bg-card p-3 space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm text-muted-foreground">Estado:</span>
+                            <Badge variant="outline" className={cn(statusBadges[delivery.status] || '')}>
+                              {deliveryStatusLabels[delivery.status] || delivery.status}
+                            </Badge>
+                          </div>
+                          {delivery.pickupAddress && (
+                            <div className="text-sm">
+                              <p className="text-xs text-muted-foreground flex items-center gap-1.5 mb-0.5">
+                                <MapPin className="size-3" /> Retiro:
+                              </p>
+                              <p className="pl-4">{delivery.pickupAddress}</p>
+                            </div>
+                          )}
+                          {courier?.user?.name && (
+                            <div className="text-sm flex items-center gap-2 pt-2 border-t">
+                              <User className="size-3.5 text-emerald-600" />
+                              <span className="text-muted-foreground">Mensajero:</span>
+                              <strong>{courier.user.name}</strong>
+                              {courier.user.phone && (
+                                <span className="text-xs text-muted-foreground">· {courier.user.phone}</span>
+                              )}
+                            </div>
+                          )}
+                          {delivery.notes && (
+                            <div className="text-xs text-muted-foreground pt-2 border-t">
+                              <strong>Notas:</strong> {delivery.notes}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Acciones */}
+                    <div className="flex items-center gap-2 flex-wrap pt-2 border-t">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setModule('logistics')}
+                      >
+                        <Truck className="size-4 mr-1.5" /> Ver en tablero de logística
+                      </Button>
+                      {order.shippingAddress && (
+                        <a
+                          href={`https://maps.google.com/?q=${encodeURIComponent(order.shippingAddress + (order.city ? ', ' + order.city : ''))}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md border border-border hover:bg-muted/50 transition-colors"
+                        >
+                          <MapPin className="size-4" /> Ver en mapa
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </Card>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }

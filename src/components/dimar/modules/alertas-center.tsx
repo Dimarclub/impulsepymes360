@@ -35,6 +35,7 @@ const ICON_MAP: Record<string, { icon: typeof Package; color: string }> = {
 export function AlertasCenterModule() {
   const toast = useAppStore((s) => s.toast)
   const setModule = useAppStore((s) => s.setModule)
+  const currentUser = useAppStore((s) => s.currentUser)
   const [notifications, setNotifications] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -126,7 +127,24 @@ export function AlertasCenterModule() {
                         </div>
                       </button>
                       {(n.type === 'ORDER_RECEIVED' || n.type === 'ORDER_STATUS') && (
-                        <Button size="sm" variant="outline" className="shrink-0" onClick={() => { if (!n.read) markAsRead(n.id); setModule('logistics') }}>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="shrink-0"
+                          onClick={() => {
+                            if (!n.read) markAsRead(n.id)
+                            // Si es SUPPLIER, llevar a Pedidos del backoffice (tab "pedidos").
+                            // Si es ADMIN, llevar al tablero de logística.
+                            if (currentUser?.role === 'SUPPLIER') {
+                              try {
+                                window.sessionStorage.setItem('supplierBackofficeTab', 'pedidos')
+                              } catch { /* noop */ }
+                              setModule('supplier-backoffice' as any)
+                            } else {
+                              setModule('logistics' as any)
+                            }
+                          }}
+                        >
                           <Truck className="size-3.5 mr-1" /> Gestionar
                         </Button>
                       )}
