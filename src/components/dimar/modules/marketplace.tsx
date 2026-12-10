@@ -27,6 +27,7 @@ import { useAppStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import type { Product, Category, Advertisement } from '@/lib/types'
 import { ProductCard } from '@/components/dimar/product-card'
+import { BannerCarousel } from '@/components/dimar/banner-carousel'
 
 function AdBanner({ ad }: { ad: Advertisement }) {
   return (
@@ -139,30 +140,14 @@ export function MarketplaceModule() {
         </section>
       )}
 
-      {/* ===== Banner publicitario 1320×330 + slider de logos ===== */}
+      {/* ===== Banner publicitario 1320×330 (carrusel automático) + slider de logos ===== */}
       <section className="space-y-3">
         {mainBanners.length > 0 ? (
-          <div className="relative w-full rounded-2xl overflow-hidden bg-muted" style={{ maxWidth: '1320px', margin: '0 auto' }}>
-            <div className="relative" style={{ aspectRatio: '1320/330' }}>
-              {mainBanners.map((banner, idx) => (
-                <div key={banner.id} className={cn('absolute inset-0 transition-opacity duration-500', idx === 0 ? 'opacity-100' : 'opacity-0 pointer-events-none')}>
-                  <a href={banner.linkUrl || '#'} target={banner.linkUrl && banner.linkUrl.startsWith('http') ? '_blank' : undefined} rel="noopener noreferrer" className="block w-full h-full">
-                    {banner.videoUrl ? (
-                      <video src={banner.videoUrl} autoPlay muted loop className="w-full h-full object-cover" />
-                    ) : banner.gifUrl ? (
-                      <img src={banner.gifUrl} alt={banner.title} className="w-full h-full object-cover" />
-                    ) : banner.imageUrl ? (
-                      <img src={banner.imageUrl} alt={banner.title} className="w-full h-full object-cover" />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-primary to-accent text-primary-foreground p-6">
-                        <p className="text-lg md:text-2xl font-bold text-center">{banner.title}</p>
-                      </div>
-                    )}
-                  </a>
-                </div>
-              ))}
-            </div>
-          </div>
+          <BannerCarousel
+            banners={mainBanners}
+            intervalMs={5000}
+            pauseOnHover={true}
+          />
         ) : (
           <div className="w-full rounded-2xl bg-gradient-to-br from-muted to-muted/50 border-2 border-dashed border-muted-foreground/30 flex items-center justify-center text-muted-foreground text-sm" style={{ maxWidth: '1320px', aspectRatio: '1320/330', margin: '0 auto' }}>
             Espacio publicitario disponible — 1320×330 · Configura banners desde el admin
