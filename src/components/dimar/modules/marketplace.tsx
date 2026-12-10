@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, useTransition } from 'react'
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import {
   Search,
   SlidersHorizontal,
@@ -131,20 +131,31 @@ export function MarketplaceModule() {
     catalogRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
+  // Unificar mainBanners + headerAd en un solo array para el carrusel.
+  // El headerAd es un Advertisement (placement=HEADER) que se convierte al
+  // mismo formato que un Banner para que todo rote junto sin duplicarse.
+  const combinedBanners = useMemo(() => {
+    const fromHeaderAd = headerAd
+      ? [{
+          id: headerAd.id,
+          title: headerAd.title,
+          imageUrl: headerAd.imageUrl,
+          videoUrl: null as string | null,
+          gifUrl: null as string | null,
+          linkUrl: headerAd.targetUrl,
+        }]
+      : []
+    return [...fromHeaderAd, ...mainBanners]
+  }, [headerAd, mainBanners])
+
   return (
     <div className="space-y-6">
-      {/* ===== Anuncio HEADER (si existe) ===== */}
-      {headerAd && (
-        <section>
-          <AdBanner ad={headerAd} />
-        </section>
-      )}
-
-      {/* ===== Banner publicitario 1320×330 (carrusel automático) + slider de logos ===== */}
+      {/* ===== Banner publicitario 1320×330 (carrusel automático) + slider de logos =====
+          Incluye: mainBanners + headerAd (todo unificado en un solo carrusel) */}
       <section className="space-y-3">
-        {mainBanners.length > 0 ? (
+        {combinedBanners.length > 0 ? (
           <BannerCarousel
-            banners={mainBanners}
+            banners={combinedBanners}
             intervalMs={5000}
             pauseOnHover={true}
           />
