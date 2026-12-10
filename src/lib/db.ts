@@ -12,9 +12,11 @@ const PRISMA_VERSION = 'v13-content'
 const cached =
   globalForPrisma.prisma && globalForPrisma.prismaVersion === PRISMA_VERSION
 
-// Configuración optimizada para Vercel Postgres (plan gratuito = 60 conexiones máx)
+// Configuración optimizada para Neon / Vercel Postgres (plan gratuito = 60 conexiones máx)
+// - connection_limit=1 evita que cada serverless function abra múltiples conexiones
+// - pool_timeout=30 evita cuelgues eternos esperando conexión del pool
 const prismaOptions = {
-  log: process.env.NODE_ENV === 'production' ? ['error', 'warn'] : ['query'],
+  log: process.env.NODE_ENV === 'production' ? ['error'] : ['query', 'error', 'warn'],
   datasources: {
     db: {
       url: process.env.DATABASE_URL,
@@ -26,7 +28,8 @@ export const db = cached
   ? globalForPrisma.prisma!
   : new PrismaClient(prismaOptions)
 
-if (process.env.NODE_ENV !== 'production') {
-  globalForPrisma.prisma = db
-  globalForPrisma.prismaVersion = PRISMA_VERSION
-}
+// En TODOS los entornos (incluido producción serverless) reutilizamos la
+// misma instancia de PrismaClient para evitar abrir conexiones de más.
+// En Vercel, cada función serverless "caliente" mantiene esta instancia.
+globalForPrisma.prisma = db
+globalForPrisma.prismaVersion = PRISMA_VERSION

@@ -77,47 +77,35 @@ export function MarketplaceModule() {
 
   const catalogRef = useRef<HTMLDivElement>(null)
 
-  // Static-ish data: categories, ads, featured
+  // Static-ish data: categories, ads, featured — TODO EN UNA SOLA REQUEST
+  // para no agotar el límite de conexiones de Neon (plan gratuito = 60).
   useEffect(() => {
-    fetch('/api/categories')
+    fetch('/api/marketplace/bootstrap')
       .then((r) => r.json())
-      .then(setCategories)
+      .then((data: {
+        categories: Category[]
+        banners: typeof mainBanners
+        brandLogos: typeof brandLogos
+        featuredSuppliers: typeof featuredSuppliers
+        headerAd: Advertisement | null
+        footerAd: Advertisement | null
+        sideAds: Advertisement[]
+      }) => {
+        setCategories(data.categories || [])
+        setMainBanners(data.banners || [])
+        setBrandLogos(data.brandLogos || [])
+        setFeaturedSuppliers(data.featuredSuppliers || [])
+        if (data.headerAd) setHeaderAd(data.headerAd)
+        if (data.footerAd) setFooterAd(data.footerAd)
+        setSideAds(data.sideAds || [])
+      })
       .catch(() => {})
 
+    // Productos destacados (separate request because it's filterable)
     fetch('/api/products?featured=true&limit=10')
       .then((r) => r.json())
       .then(setFeatured)
       .catch(() => {})
-
-    fetch('/api/ads?placement=HEADER')
-      .then((r) => r.json())
-      .then((a: Advertisement[]) => a[0] && setHeaderAd(a[0]))
-      .catch(() => {})
-
-    fetch('/api/ads?placement=FOOTER')
-      .then((r) => r.json())
-      .then((a: Advertisement[]) => a[0] && setFooterAd(a[0]))
-      .catch(() => {})
-
-    // Sidebar: combine SIDEBAR_RIGHT + SIDEBAR_LEFT
-    Promise.all([
-      fetch('/api/ads?placement=SIDEBAR_RIGHT').then((r) => r.json()),
-      fetch('/api/ads?placement=SIDEBAR_LEFT').then((r) => r.json()),
-    ])
-      .then(([right, left]) =>
-        setSideAds([
-          ...(right as Advertisement[]),
-          ...(left as Advertisement[]),
-        ])
-      )
-      .catch(() => {})
-
-    // Banners principales + logos de marcas + proveedores destacados
-    fetch('/api/banners').then((r) => r.json()).then(setMainBanners).catch(() => {})
-    fetch('/api/brand-logos').then((r) => r.json()).then(setBrandLogos).catch(() => {})
-    fetch('/api/suppliers').then((r) => r.json()).then((data: Array<{ id: string; companyName: string; logoUrl?: string | null; city?: string | null; category?: string | null; rating: number; verified?: boolean }>) => {
-      setFeaturedSuppliers(data.filter((s) => s.verified).slice(0, 6))
-    }).catch(() => {})
   }, [])
 
   // Catalog: refetch when filters change
@@ -144,6 +132,13 @@ export function MarketplaceModule() {
 
   return (
     <div className="space-y-6">
+      {/* ===== Anuncio HEADER (si existe) ===== */}
+      {headerAd && (
+        <section>
+          <AdBanner ad={headerAd} />
+        </section>
+      )}
+
       {/* ===== Banner publicitario 1320×330 + slider de logos ===== */}
       <section className="space-y-3">
         {mainBanners.length > 0 ? (
@@ -368,6 +363,13 @@ export function MarketplaceModule() {
           </aside>
         )}
       </div>
+
+      {/* ===== Anuncio FOOTER (si existe) ===== */}
+      {footerAd && (
+        <section>
+          <AdBanner ad={footerAd} />
+        </section>
+      )}
 
     </div>
   )
