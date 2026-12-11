@@ -56,6 +56,7 @@ import {
 // ---------- Tipos locales ----------
 interface DeliveryOrder {
   orderNumber: string
+  status?: string
   city?: string | null
   total?: number
   items?: { id: string; quantity: number }[]
@@ -309,10 +310,12 @@ function PendingDeliveryCard({
   delivery,
   onAssign,
   busy,
+  isReady = false,
 }: {
   delivery: Delivery
   onAssign: (deliveryId: string, courierId: string) => void
   busy: boolean
+  isReady?: boolean
 }) {
   const [assignOpen, setAssignOpen] = useState(false)
   const [localBusy, setLocalBusy] = useState(false)
@@ -329,15 +332,26 @@ function PendingDeliveryCard({
     <div
       draggable={!isBusy}
       onDragStart={onDragStart}
-      className={`group rounded-lg border border-amber-200 bg-amber-50/60 dark:bg-amber-900/10 p-3 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing ${isBusy ? 'opacity-60' : ''}`}
+      className={`group rounded-lg border p-3 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing ${isBusy ? 'opacity-60' : ''} ${
+        isReady
+          ? 'border-teal-300 bg-teal-50/60 dark:bg-teal-900/10 dark:border-teal-800'
+          : 'border-amber-200 bg-amber-50/60 dark:bg-amber-900/10'
+      }`}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-xs font-bold text-amber-700 dark:text-amber-300">
+        <span className={`font-mono text-xs font-bold ${isReady ? 'text-teal-700 dark:text-teal-300' : 'text-amber-700 dark:text-amber-300'}`}>
           #{delivery.order?.orderNumber || '—'}
         </span>
-        <Badge variant="outline" className="text-[10px] border-amber-300 text-amber-700 bg-amber-50">
-          {TASK_TYPE_LABELS[delivery.taskType || 'SOBRE'] || 'Sobre'}
-        </Badge>
+        <div className="flex items-center gap-1.5">
+          {isReady && (
+            <Badge variant="outline" className="text-[10px] border-teal-400 text-teal-700 bg-teal-100 dark:text-teal-300 dark:bg-teal-900/30 dark:border-teal-700">
+              <CheckCircle2 className="size-2.5 mr-0.5" /> Listo
+            </Badge>
+          )}
+          <Badge variant="outline" className="text-[10px] border-amber-300 text-amber-700 bg-amber-50">
+            {TASK_TYPE_LABELS[delivery.taskType || 'SOBRE'] || 'Sobre'}
+          </Badge>
+        </div>
       </div>
 
       <div className="mt-2 text-sm font-semibold truncate">
@@ -374,7 +388,11 @@ function PendingDeliveryCard({
         <Button
           size="sm"
           variant="outline"
-          className="h-7 text-xs border-amber-400 text-amber-700 hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-amber-900/30 lg:hidden"
+          className={`h-7 text-xs lg:hidden ${
+            isReady
+              ? 'border-teal-400 text-teal-700 hover:bg-teal-100 dark:text-teal-300 dark:hover:bg-teal-900/30'
+              : 'border-amber-400 text-amber-700 hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-amber-900/30'
+          }`}
           onClick={() => setAssignOpen(true)}
           disabled={isBusy}
         >
@@ -660,6 +678,15 @@ export function LogisticsModule() {
     () => deliveries.filter((d) => d.status === 'PENDING'),
     [deliveries]
   )
+  // Sub-grupos: pedidos listos (READY_FOR_PICKUP) vs pendientes de preparación
+  const readyDeliveries = useMemo(
+    () => pendingDeliveries.filter((d) => d.order?.status === 'READY_FOR_PICKUP'),
+    [pendingDeliveries]
+  )
+  const pendingPrepDeliveries = useMemo(
+    () => pendingDeliveries.filter((d) => d.order?.status !== 'READY_FOR_PICKUP'),
+    [pendingDeliveries]
+  )
   const availableCouriers = useMemo(
     () => couriers.filter((c) => c.available),
     [couriers]
@@ -751,14 +778,46 @@ export function LogisticsModule() {
             ) : (
               <ScrollArea className="max-h-[640px] pr-3">
                 <div className="space-y-3">
-                  {pendingDeliveries.map((d) => (
-                    <PendingDeliveryCard
-                      key={d.id}
-                      delivery={d}
-                      onAssign={assignCourier}
-                      busy={busyIds.has(d.id)}
-                    />
-                  ))}
+                  {/* Sub-grupo: Listos para asignar (READY_FOR_PICKUP) */}
+                  {readyDeliveries.length > 0 && (
+                    <>
+                      <div className="flex items-center gap-2 pt-1 pb-1 sticky top-0 bg-card/95 backdrop-blur-sm z-10">
+                        <CheckCircle2 className="size-3.5 text-teal-600" />
+                        <span className="text-xs font-semibold uppercase tracking-wide text-teal-700 dark:text-teal-300">
+                          Listos para asignar ({readyDeliveries.length})
+                        </span>
+                      </div>
+                      {readyDeliveries.map((d) => (
+                        <PendingDeliveryCard
+                          key={d.id}
+                          delivery={d}
+                          onAssign={assignCourier}
+                          busy={busyIds.has(d.id)}
+                          isReady
+                        />
+                      ))}
+                    </>
+                  )}
+
+                  {/* Sub-grupo: Pendientes de preparación (todavía no están listos) */}
+                  {pendingPrepDeliveries.length > 0 && (
+                    <>
+                      <div className={`flex items-center gap-2 pt-1 pb-1 sticky top-0 bg-card/95 backdrop-blur-sm z-10 ${readyDeliveries.length > 0 ? 'mt-4' : ''}`}>
+                        <Clock className="size-3.5 text-amber-600" />
+                        <span className="text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+                          En preparación ({pendingPrepDeliveries.length})
+                        </span>
+                      </div>
+                      {pendingPrepDeliveries.map((d) => (
+                        <PendingDeliveryCard
+                          key={d.id}
+                          delivery={d}
+                          onAssign={assignCourier}
+                          busy={busyIds.has(d.id)}
+                        />
+                      ))}
+                    </>
+                  )}
                 </div>
               </ScrollArea>
             )}

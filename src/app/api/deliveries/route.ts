@@ -19,9 +19,14 @@ export async function GET() {
     where,
     include: {
       order: {
-        include: {
-          user: { select: { name: true } },
+        select: {
+          id: true,
+          orderNumber: true,
+          status: true,
+          total: true,
+          city: true,
           items: { select: { id: true, quantity: true } },
+          user: { select: { name: true } },
         },
       },
       courier: { include: { user: { select: { name: true } } } },
