@@ -37,7 +37,7 @@ import {
   Award, DollarSign, Eye, Pause, Play, Video,
   ShoppingCart, Search, Minus, Printer, Receipt, Banknote, CreditCard, Smartphone, Building2,
   Bot, Sparkles, Navigation, Pencil, Upload, ChevronLeft, ChevronRight, FileDown,
-  ShoppingBag, Clock, Phone as PhoneIcon, RefreshCw,
+  ShoppingBag, Clock, Phone as PhoneIcon, RefreshCw, ArrowLeft,
 } from 'lucide-react'
 import { useAppStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
@@ -153,7 +153,11 @@ function PedidosTab() {
   const markAsReady = async (orderId: string) => {
     setMarkingId(orderId)
     try {
-      const res = await fetch(`/api/suppliers/orders/${orderId}/ready`, { method: 'PATCH' })
+      const res = await fetch(`/api/suppliers/orders/${orderId}/ready`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'ready' }),
+      })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
         toast(data?.error || 'No se pudo marcar el pedido como listo', 'error')
@@ -164,6 +168,33 @@ function PedidosTab() {
       setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: 'READY_FOR_PICKUP' } : o)))
     } catch {
       toast('Error de red al marcar el pedido', 'error')
+    } finally {
+      setMarkingId(null)
+    }
+  }
+
+  // Revertir el pedido de "listo" a "confirmado"
+  const unmarkReady = async (orderId: string) => {
+    if (!confirm('¿Seguro que deseas revertir este pedido? Volverá a estado "Confirmado" y el Delta Master será notificado de que NO está listo.')) {
+      return
+    }
+    setMarkingId(orderId)
+    try {
+      const res = await fetch(`/api/suppliers/orders/${orderId}/ready`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'unmark' }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        toast(data?.error || 'No se pudo revertir el pedido', 'error')
+        return
+      }
+      toast('✓ Pedido revertido a "Confirmado". El Delta Master fue notificado.', 'info')
+      // Actualizar el estado en el array local
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: 'CONFIRMED' } : o)))
+    } catch {
+      toast('Error de red al revertir el pedido', 'error')
     } finally {
       setMarkingId(null)
     }
@@ -489,14 +520,29 @@ function PedidosTab() {
                           </Button>
                         </div>
                       ) : order.status === 'READY_FOR_PICKUP' ? (
-                        <div className="rounded-lg bg-teal-50 border border-teal-200 p-3 dark:bg-teal-950/20 dark:border-teal-900/40 flex items-start gap-2">
-                          <CheckCircle2 className="size-5 text-teal-600 shrink-0 mt-0.5" />
-                          <div className="text-sm">
-                            <p className="font-medium text-teal-900 dark:text-teal-200">Pedido marcado como listo</p>
-                            <p className="text-teal-700 dark:text-teal-300 text-xs mt-0.5">
-                              El Delta Master fue notificado. En cuanto asigne un mensajero, verás aquí su nombre.
-                            </p>
+                        <div className="rounded-lg bg-teal-50 border border-teal-200 p-3 dark:bg-teal-950/20 dark:border-teal-900/40">
+                          <div className="flex items-start gap-2 mb-3">
+                            <CheckCircle2 className="size-5 text-teal-600 shrink-0 mt-0.5" />
+                            <div className="text-sm flex-1">
+                              <p className="font-medium text-teal-900 dark:text-teal-200">Pedido marcado como listo</p>
+                              <p className="text-teal-700 dark:text-teal-300 text-xs mt-0.5">
+                                El Delta Master fue notificado. En cuanto asigne un mensajero, verás aquí su nombre.
+                              </p>
+                            </div>
                           </div>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="border-teal-300 text-teal-700 hover:bg-teal-100 dark:border-teal-800 dark:text-teal-300 dark:hover:bg-teal-950/40"
+                            disabled={markingId === order.id}
+                            onClick={() => unmarkReady(order.id)}
+                          >
+                            {markingId === order.id ? (
+                              <><Loader2 className="size-4 mr-1.5 animate-spin" /> Revirtiendo…</>
+                            ) : (
+                              <><ArrowLeft className="size-4 mr-1.5" /> Revertir / Cambiar</>
+                            )}
+                          </Button>
                         </div>
                       ) : null}
 
