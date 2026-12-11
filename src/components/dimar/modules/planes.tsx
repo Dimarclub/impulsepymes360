@@ -27,20 +27,20 @@ interface Plan {
   id: string
   name: string
   price: number
-  webSections: number
-  bagSpaces: number
-  directorioIntSpaces: number
-  calendarioSpaces: number
+  robotFrases: number
+  espaciosBolsillo: number
+  espacioAlbumDirectorio: number
+  productosMarketplace: number
   popular: boolean
 }
 
 const PLANS: Plan[] = [
-  { id: 'starter',      name: 'Starter',      price: 0,   webSections: 10, bagSpaces: 67,  directorioIntSpaces: 2, calendarioSpaces: 2, popular: false },
-  { id: 'emprendedor',  name: 'Emprendedor',  price: 155, webSections: 20, bagSpaces: 120, directorioIntSpaces: 2, calendarioSpaces: 2, popular: false },
-  { id: 'comercial',    name: 'Comercial',    price: 265, webSections: 30, bagSpaces: 220, directorioIntSpaces: 2, calendarioSpaces: 2, popular: true  },
-  { id: 'premium',      name: 'Premium',      price: 315, webSections: 40, bagSpaces: 260, directorioIntSpaces: 2, calendarioSpaces: 2, popular: false },
-  { id: 'elite',        name: 'Élite',        price: 345, webSections: 50, bagSpaces: 280, directorioIntSpaces: 2, calendarioSpaces: 2, popular: false },
-  { id: 'corporativo',  name: 'Corporativo',  price: 395, webSections: 60, bagSpaces: 320, directorioIntSpaces: 2, calendarioSpaces: 2, popular: false },
+  { id: 'starter',      name: 'Starter',      price: 20,    robotFrases: 5,  espaciosBolsillo: 0, espacioAlbumDirectorio: 0, productosMarketplace: 5,  popular: false },
+  { id: 'emprendedor',  name: 'Emprendedor',  price: 134,   robotFrases: 10, espaciosBolsillo: 1, espacioAlbumDirectorio: 1, productosMarketplace: 10, popular: false },
+  { id: 'comercial',    name: 'Comercial',    price: 229.2, robotFrases: 10, espaciosBolsillo: 2, espacioAlbumDirectorio: 2, productosMarketplace: 15, popular: true  },
+  { id: 'premium',      name: 'Premium',      price: 341.2, robotFrases: 10, espaciosBolsillo: 3, espacioAlbumDirectorio: 3, productosMarketplace: 20, popular: false },
+  { id: 'elite',        name: 'Élite',        price: 424.2, robotFrases: 10, espaciosBolsillo: 4, espacioAlbumDirectorio: 4, productosMarketplace: 25, popular: false },
+  { id: 'corporativo',  name: 'Corporativo',  price: 560.2, robotFrases: 10, espaciosBolsillo: 5, espacioAlbumDirectorio: 5, productosMarketplace: 30, popular: false },
 ]
 
 const INCLUDED_ALL = [
@@ -377,11 +377,14 @@ function Hero({ onSeePlans, onWhats }: { onSeePlans: () => void; onWhats: () => 
 
 // ===================== TABLA DE COMPARACIÓN (desktop) =====================
 function ComparisonTable({ onChoose }: { onChoose: (p: Plan) => void }) {
-  const rows: { label: string; icon: 'globe' | 'mail' | 'package' | 'shoppingBag' | 'truck' | 'mapPin'; get: (p: Plan) => string }[] = [
-    { label: 'Sitio web (secciones)', icon: 'globe', get: (p) => `${p.webSections}` },
-    { label: 'Espacios en bolso reutilizable', icon: 'mapPin', get: (p) => `${p.bagSpaces}` },
-    { label: 'Directorio comercial internacional', icon: 'globe', get: (p) => `${p.directorioIntSpaces} espacios` },
-    { label: 'Calendario-directorio', icon: 'package', get: (p) => `${p.calendarioSpaces} espacios` },
+  const rows: { label: string; icon: 'globe' | 'mail' | 'package' | 'shoppingBag' | 'truck' | 'mapPin' | 'sparkles'; get: (p: Plan) => string }[] = [
+    { label: 'Sitio web', icon: 'globe', get: () => 'Incluido' },
+    { label: 'Robot busc./Frases', icon: 'sparkles', get: (p) => `${p.robotFrases}` },
+    { label: 'Espacios bolsillo', icon: 'mapPin', get: (p) => `${p.espaciosBolsillo}` },
+    { label: 'Espacio álbum-Directorio', icon: 'globe', get: (p) => `${p.espacioAlbumDirectorio}` },
+    { label: 'Prod. Marketplace', icon: 'shoppingBag', get: (p) => `${p.productosMarketplace}` },
+    { label: 'Publicador de ofertas', icon: 'mail', get: () => 'Incluido' },
+    { label: 'AutoPublicador de contenido', icon: 'package', get: () => 'Incluido' },
   ]
   const iconFor = (k: string, size = 14) => {
     switch (k) {
@@ -397,6 +400,8 @@ function ComparisonTable({ onChoose }: { onChoose: (p: Plan) => void }) {
         return <Truck className="size-3.5" />
       case 'mapPin':
         return <MapPin className="size-3.5" />
+      case 'sparkles':
+        return <Sparkles className="size-3.5" />
       default:
         return null
     }
@@ -635,12 +640,13 @@ function PlanCards({ onChoose }: { onChoose: (p: Plan) => void }) {
                 </div>
 
                 <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 16px' }}>
-                  <FeatureRow icon="globe" label="Sitio web" value={`${p.webSections} secciones`} />
-                  <FeatureRow icon="mapPin" label="Bolso reutilizable" value={`${p.bagSpaces} espacios`} />
-                  <FeatureRow icon="globe" label="Directorio internacional" value={`${p.directorioIntSpaces} espacios`} />
-                  <FeatureRow icon="package" label="Calendario-directorio" value={`${p.calendarioSpaces} espacios`} />
-                  <FeatureRow icon="check" label="Servicios digitales" value="Todos incluidos" />
-                  <FeatureRow icon="check" label="Dominio propio" value="Incluido" />
+                  <FeatureRow icon="globe" label="Sitio web" value="Incluido" />
+                  <FeatureRow icon="sparkles" label="Robot busc./Frases" value={`${p.robotFrases}`} />
+                  <FeatureRow icon="mapPin" label="Espacios bolsillo" value={`${p.espaciosBolsillo}`} />
+                  <FeatureRow icon="globe" label="Espacio álbum-Directorio" value={`${p.espacioAlbumDirectorio}`} />
+                  <FeatureRow icon="shoppingBag" label="Prod. Marketplace" value={`${p.productosMarketplace}`} />
+                  <FeatureRow icon="mail" label="Publicador de ofertas" value="Incluido" />
+                  <FeatureRow icon="package" label="AutoPublicador de contenido" value="Incluido" />
                 </ul>
 
                 <button
