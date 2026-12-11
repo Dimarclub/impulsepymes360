@@ -34,14 +34,6 @@ interface Plan {
   popular: boolean
 }
 
-interface Addon {
-  id: string
-  name: string
-  price: number
-  unit: string
-  icon: 'package' | 'truck' | 'mapPin'
-}
-
 const PLANS: Plan[] = [
   { id: 'starter',      name: 'Starter',      price: 0,   webSections: 10, bagSpaces: 67,  directorioIntSpaces: 2, calendarioSpaces: 2, popular: false },
   { id: 'emprendedor',  name: 'Emprendedor',  price: 155, webSections: 20, bagSpaces: 120, directorioIntSpaces: 2, calendarioSpaces: 2, popular: false },
@@ -49,12 +41,6 @@ const PLANS: Plan[] = [
   { id: 'premium',      name: 'Premium',      price: 315, webSections: 40, bagSpaces: 260, directorioIntSpaces: 2, calendarioSpaces: 2, popular: false },
   { id: 'elite',        name: 'Élite',        price: 345, webSections: 50, bagSpaces: 280, directorioIntSpaces: 2, calendarioSpaces: 2, popular: false },
   { id: 'corporativo',  name: 'Corporativo',  price: 395, webSections: 60, bagSpaces: 320, directorioIntSpaces: 2, calendarioSpaces: 2, popular: false },
-]
-
-const ADDONS: Addon[] = [
-  { id: 'sobre-individual', name: 'Sobre individual (hasta 10 sobres/día)', price: 2.25, unit: '/ unidad', icon: 'package' },
-  { id: 'entrega-express',  name: 'Entrega Express (retiro y entrega inmediata)', price: 4.00, unit: '/ unidad', icon: 'truck' },
-  { id: 'combo-publibags',   name: 'Combo PubliBags (Inversión: 2 bolsos + 2 calendarios + 2 empastados)', price: 44.00, unit: '/ combo', icon: 'mapPin' },
 ]
 
 const INCLUDED_ALL = [
@@ -131,10 +117,6 @@ export function PlanesModule() {
     toast(`Plan ${plan.name} agregado al carrito — $${fmt(plan.price)}/mes`, 'success')
     setTimeout(() => setModule('marketplace'), 400)
   }
-  const chooseAddon = (a: Addon) => {
-    toast(`${a.name} — $${fmt(a.price)}${a.unit}`, 'success')
-    setTimeout(() => setModule('marketplace'), 400)
-  }
 
   return (
     <div
@@ -155,16 +137,13 @@ export function PlanesModule() {
       <Hero onSeePlans={() => scrollTo('planes')} onWhats={() => window.open(WHATSAPP_URL, '_blank')} />
 
       {/* Tabla de comparación (desktop) */}
-      <ComparisonTable onChoose={choosePlan} onAddon={chooseAddon} />
+      <ComparisonTable onChoose={choosePlan} />
 
       {/* Tarjetas de plan (mobile) */}
       <PlanCards onChoose={choosePlan} />
 
       {/* Todos los planes incluyen */}
       <IncludedAll />
-
-      {/* Add-ons */}
-      <AddonsSection onChoose={chooseAddon} />
 
       {/* CTA */}
       <CtaSection onWhats={() => window.open(WHATSAPP_URL, '_blank')} onSeePlans={() => setModule('marketplace')} />
@@ -188,7 +167,6 @@ function Navbar({
   const links = [
     { href: 'planes', label: 'Planes' },
     { href: 'incluido', label: 'Incluido' },
-    { href: 'addons', label: 'Add-ons' },
     { href: 'contacto', label: 'Contacto' },
   ]
   return (
@@ -373,37 +351,8 @@ function Hero({ onSeePlans, onWhats }: { onSeePlans: () => void; onWhats: () => 
           }}
         >
           Un ecosistema omnicanal para multiplicar tu presencia y tus ventas.
-          Sitio web, todos los servicios digitales, espacios en bolso reutilizable, directorio y calendario en un solo plan.
+          Sitio web, espacios en bolso reutilizable, directorio y calendario en un solo plan.
         </p>
-
-        {/* Métricas rápidas */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-9 max-w-[760px] mx-auto">
-          {[
-            { k: '6', v: 'planes integrales', color: C.gold },
-            { k: '3', v: 'add-ons premium', color: C.emerald },
-            { k: '$122', v: 'plan desde /mes', color: C.text },
-            { k: '10×5cm', v: 'QR en bolso PubliBags', color: C.purple },
-          ].map((m) => (
-            <div
-              key={m.v}
-              className="px-3 py-4 rounded-xl"
-              style={{ background: C.card, border: `1px solid ${C.border}` }}
-            >
-              <div
-                style={{
-                  fontFamily: "'Outfit', sans-serif",
-                  fontWeight: 800,
-                  fontSize: 24,
-                  color: m.color,
-                  lineHeight: 1,
-                }}
-              >
-                {m.k}
-              </div>
-              <div style={{ fontSize: 12, color: C.muted, marginTop: 6 }}>{m.v}</div>
-            </div>
-          ))}
-        </div>
 
         <div className="flex flex-wrap gap-3 mt-9 justify-center">
           <button
@@ -427,7 +376,7 @@ function Hero({ onSeePlans, onWhats }: { onSeePlans: () => void; onWhats: () => 
 }
 
 // ===================== TABLA DE COMPARACIÓN (desktop) =====================
-function ComparisonTable({ onChoose, onAddon }: { onChoose: (p: Plan) => void; onAddon: (a: Addon) => void }) {
+function ComparisonTable({ onChoose }: { onChoose: (p: Plan) => void }) {
   const rows: { label: string; icon: 'globe' | 'mail' | 'package' | 'shoppingBag' | 'truck' | 'mapPin'; get: (p: Plan) => string }[] = [
     { label: 'Sitio web (secciones)', icon: 'globe', get: (p) => `${p.webSections}` },
     { label: 'Espacios en bolso reutilizable', icon: 'mapPin', get: (p) => `${p.bagSpaces}` },
@@ -464,69 +413,6 @@ function ComparisonTable({ onChoose, onAddon }: { onChoose: (p: Plan) => void; o
           }
           subtitle="Todos incluyen dominio propio y espacio en directorio + álbum coleccionable."
         />
-
-        {/* Add-ons destacados arriba */}
-        <div
-          className="rounded-xl overflow-hidden mb-6"
-          style={{ background: C.card2, border: `1px solid ${C.gold}55` }}
-        >
-          <div
-            style={{
-              padding: '10px 16px',
-              borderBottom: `1px solid ${C.gold}33`,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              background: `${C.gold}14`,
-            }}
-          >
-            <Sparkles className="size-4" style={{ color: C.gold }} />
-            <span style={{ fontFamily: "'Outfit', sans-serif", fontWeight: 700, fontSize: 14, color: C.gold }}>
-              Servicios adicionales (add-ons)
-            </span>
-          </div>
-          {ADDONS.map((a) => (
-            <div
-              key={a.id}
-              className="grid grid-cols-12 gap-3 items-center px-4 py-3"
-              style={{ borderBottom: `1px solid ${C.border}` }}
-            >
-              <div className="col-span-12 sm:col-span-7 flex items-center gap-3">
-                <div
-                  className="size-9 rounded-lg flex items-center justify-center shrink-0"
-                  style={{ background: `${C.gold}1F`, color: C.gold }}
-                >
-                  {a.icon === 'package' && <Package className="size-4" />}
-                  {a.icon === 'truck' && <Truck className="size-4" />}
-                  {a.icon === 'mapPin' && <MapPin className="size-4" />}
-                </div>
-                <span style={{ fontSize: 14, color: C.text }}>{a.name}</span>
-              </div>
-              <div className="col-span-7 sm:col-span-3">
-                <span
-                  style={{
-                    fontFamily: "'Outfit', sans-serif",
-                    fontWeight: 800,
-                    fontSize: 22,
-                    color: C.gold,
-                  }}
-                >
-                  ${fmt(a.price)}
-                </span>
-                <span style={{ fontSize: 12, color: C.muted, marginLeft: 4 }}>{a.unit}</span>
-              </div>
-              <div className="col-span-5 sm:col-span-2 flex justify-end">
-                <button
-                  onClick={() => onAddon(a)}
-                  className="inline-flex items-center gap-1 px-3 py-2 rounded-md text-xs font-semibold"
-                  style={{ background: C.gold, color: '#241600' }}
-                >
-                  Agregar <ChevronRight className="size-3" />
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
 
         {/* Tabla principal — solo desktop */}
         <div
@@ -890,76 +776,6 @@ function IncludedAll() {
   )
 }
 
-// ===================== ADD-ONS (mobile-friendly) =====================
-function AddonsSection({ onChoose }: { onChoose: (a: Addon) => void }) {
-  return (
-    <section id="addons" style={{ padding: '48px 0' }}>
-      <div className="max-w-[1100px] mx-auto px-4">
-        <SectionHeading
-          eyebrow="Add-ons"
-          title={
-            <>
-              Servicios <span style={{ color: C.gold }}>adicionales</span>
-            </>
-          }
-          subtitle="Complementos unitarios para potenciar tu operación logística y publicitaria."
-        />
-        <div className="grid sm:grid-cols-3 gap-4 mt-8">
-          {ADDONS.map((a) => (
-            <div
-              key={a.id}
-              className="rounded-xl p-5"
-              style={{ background: C.card, border: `1px solid ${C.border}` }}
-            >
-              <div className="flex items-start justify-between mb-3">
-                <div
-                  className="size-10 rounded-lg flex items-center justify-center"
-                  style={{ background: `${C.gold}1F`, color: C.gold }}
-                >
-                  {a.icon === 'package' && <Package className="size-5" />}
-                  {a.icon === 'truck' && <Truck className="size-5" />}
-                  {a.icon === 'mapPin' && <MapPin className="size-5" />}
-                </div>
-                <span
-                  className="text-[11px] font-bold px-2 py-1 rounded"
-                  style={{ background: `${C.gold}1A`, color: C.gold }}
-                >
-                  Add-on
-                </span>
-              </div>
-              <h4
-                style={{
-                  fontFamily: "'Outfit', sans-serif",
-                  fontWeight: 700,
-                  fontSize: 15,
-                  color: C.text,
-                  margin: '0 0 8px',
-                  minHeight: 40,
-                }}
-              >
-                {a.name}
-              </h4>
-              <div className="mb-4">
-                <span style={{ fontFamily: "'Outfit', sans-serif", fontWeight: 800, fontSize: 24, color: C.gold }}>
-                  ${fmt(a.price)}
-                </span>
-                <span style={{ fontSize: 12, color: C.muted, marginLeft: 4 }}>{a.unit}</span>
-              </div>
-              <button
-                onClick={() => onChoose(a)}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md text-xs font-bold w-full"
-                style={{ background: C.gold, color: '#241600' }}
-              >
-                Agregar <ChevronRight className="size-3" />
-              </button>
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
-  )
-}
-
 // ===================== CTA =====================
 function CtaSection({ onWhats, onSeePlans }: { onWhats: () => void; onSeePlans: () => void }) {
   return (
@@ -1140,7 +956,7 @@ function Footer({ onBack }: { onBack: () => void }) {
           }}
         >
           <span>© {new Date().getFullYear()} ImpulsePymes360 · Ecuador</span>
-          <span>Planes integrales + add-ons · Hecho con 💛 en Guayaquil</span>
+          <span>Planes integrales · Hecho con 💛 en Guayaquil</span>
         </div>
       </div>
     </footer>
