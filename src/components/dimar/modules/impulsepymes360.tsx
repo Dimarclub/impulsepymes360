@@ -557,7 +557,7 @@ function Elementos({ onDescubrir }: { onDescubrir: (t: ModuleId, soon?: boolean)
           className="inline-flex items-center gap-2 px-6 py-3 rounded-lg font-semibold text-sm"
           style={{ background: C.emerald, color: '#062019' }}
         >
-          Ver los 6 planes integrales <ArrowRight className="size-4" />
+          Ver planes <ArrowRight className="size-4" />
         </button>
       </div>
     </Section>

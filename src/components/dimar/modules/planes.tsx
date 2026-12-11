@@ -408,7 +408,7 @@ function ComparisonTable({ onChoose }: { onChoose: (p: Plan) => void }) {
           eyebrow="Comparativa"
           title={
             <>
-              6 planes <span style={{ color: C.gold }}>integrales</span>
+              Comparativa de <span style={{ color: C.gold }}>planes</span>
             </>
           }
           subtitle="Todos incluyen dominio propio y espacio en directorio + álbum coleccionable."
