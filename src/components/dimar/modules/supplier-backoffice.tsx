@@ -104,8 +104,9 @@ function PedidosTab() {
   const setModule = useAppStore((s) => s.setModule)
   const [orders, setOrders] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
-  const [filter, setFilter] = useState<'PENDING' | 'CONFIRMED' | 'ALL'>('CONFIRMED')
+  const [filter, setFilter] = useState<'PENDING' | 'CONFIRMED' | 'READY' | 'ALL'>('CONFIRMED')
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [markingId, setMarkingId] = useState<string | null>(null)
 
   const fetchOrders = useCallback(async () => {
     setLoading(true)
@@ -131,19 +132,42 @@ function PedidosTab() {
   // Filtrar pedidos por estado
   const filteredOrders = useMemo(() => {
     if (filter === 'ALL') return orders
+    if (filter === 'READY') return orders.filter((o) => o.status === 'READY_FOR_PICKUP')
+    if (filter === 'CONFIRMED') return orders.filter((o) => o.status === 'PENDING' || o.status === 'CONFIRMED')
     return orders.filter((o) => o.status === filter)
   }, [orders, filter])
 
   // Stats
   const stats = useMemo(() => {
     const pending = orders.filter((o) => o.status === 'PENDING' || o.status === 'CONFIRMED').length
+    const ready = orders.filter((o) => o.status === 'READY_FOR_PICKUP').length
     const shipped = orders.filter((o) => o.status === 'SHIPPED' || o.status === 'IN_TRANSIT').length
     const delivered = orders.filter((o) => o.status === 'DELIVERED').length
     const totalRevenue = orders
       .filter((o) => o.status !== 'CANCELLED')
       .reduce((s, o) => s + (o.total || 0), 0)
-    return { pending, shipped, delivered, totalRevenue }
+    return { pending, ready, shipped, delivered, totalRevenue }
   }, [orders])
+
+  // Marcar pedido como listo para recoger
+  const markAsReady = async (orderId: string) => {
+    setMarkingId(orderId)
+    try {
+      const res = await fetch(`/api/suppliers/orders/${orderId}/ready`, { method: 'PATCH' })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        toast(data?.error || 'No se pudo marcar el pedido como listo', 'error')
+        return
+      }
+      toast('✓ Pedido marcado como listo. El Delta Master fue notificado para asignar un mensajero.', 'success')
+      // Actualizar el estado en el array local
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: 'READY_FOR_PICKUP' } : o)))
+    } catch {
+      toast('Error de red al marcar el pedido', 'error')
+    } finally {
+      setMarkingId(null)
+    }
+  }
 
   const fmtDate = (iso: string) => {
     try {
@@ -161,6 +185,7 @@ function PedidosTab() {
   const statusLabels: Record<string, string> = {
     PENDING: 'Pendiente',
     CONFIRMED: 'Confirmado',
+    READY_FOR_PICKUP: 'Listo para recoger',
     SHIPPED: 'Enviado',
     IN_TRANSIT: 'En camino',
     DELIVERED: 'Entregado',
@@ -170,6 +195,7 @@ function PedidosTab() {
   const statusBadges: Record<string, string> = {
     PENDING: 'bg-amber-100 text-amber-700 border-amber-300',
     CONFIRMED: 'bg-sky-100 text-sky-700 border-sky-300',
+    READY_FOR_PICKUP: 'bg-teal-100 text-teal-700 border-teal-300',
     SHIPPED: 'bg-violet-100 text-violet-700 border-violet-300',
     IN_TRANSIT: 'bg-orange-100 text-orange-700 border-orange-300',
     DELIVERED: 'bg-emerald-100 text-emerald-700 border-emerald-300',
@@ -188,12 +214,19 @@ function PedidosTab() {
   return (
     <div className="space-y-4">
       {/* Header con stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
         <Card>
           <CardContent className="p-4 text-center">
             <Package className="size-5 mx-auto text-amber-600 mb-1" />
             <p className="text-2xl font-bold">{stats.pending}</p>
             <p className="text-xs text-muted-foreground">Por despachar</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4 text-center">
+            <CheckCircle2 className="size-5 mx-auto text-teal-600 mb-1" />
+            <p className="text-2xl font-bold">{stats.ready}</p>
+            <p className="text-xs text-muted-foreground">Listos</p>
           </CardContent>
         </Card>
         <Card>
@@ -205,7 +238,7 @@ function PedidosTab() {
         </Card>
         <Card>
           <CardContent className="p-4 text-center">
-            <CheckCircle2 className="size-5 mx-auto text-emerald-600 mb-1" />
+            <Package className="size-5 mx-auto text-emerald-600 mb-1" />
             <p className="text-2xl font-bold">{stats.delivered}</p>
             <p className="text-xs text-muted-foreground">Entregados</p>
           </CardContent>
@@ -226,7 +259,14 @@ function PedidosTab() {
           size="sm"
           onClick={() => setFilter('CONFIRMED')}
         >
-          Por despachar
+          Por despachar ({stats.pending})
+        </Button>
+        <Button
+          variant={filter === 'READY' ? 'default' : 'outline'}
+          size="sm"
+          onClick={() => setFilter('READY')}
+        >
+          Listos ({stats.ready})
         </Button>
         <Button
           variant={filter === 'PENDING' ? 'default' : 'outline'}
@@ -424,24 +464,62 @@ function PedidosTab() {
                     )}
 
                     {/* Acciones */}
-                    <div className="flex items-center gap-2 flex-wrap pt-2 border-t">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setModule('logistics')}
-                      >
-                        <Truck className="size-4 mr-1.5" /> Ver en tablero de logística
-                      </Button>
-                      {order.shippingAddress && (
-                        <a
-                          href={`https://maps.google.com/?q=${encodeURIComponent(order.shippingAddress + (order.city ? ', ' + order.city : ''))}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md border border-border hover:bg-muted/50 transition-colors"
+                    <div className="space-y-3 pt-2 border-t">
+                      {/* Acción principal: Marcar como listo */}
+                      {order.status === 'PENDING' || order.status === 'CONFIRMED' ? (
+                        <div className="rounded-lg bg-teal-50 border border-teal-200 p-3 dark:bg-teal-950/20 dark:border-teal-900/40">
+                          <p className="text-sm text-teal-900 dark:text-teal-200 mb-2">
+                            <strong>¿Pedido preparado?</strong> Marca este pedido como listo para que el Delta Master asigne un mensajero.
+                          </p>
+                          <Button
+                            size="sm"
+                            className="bg-teal-600 hover:bg-teal-700 text-white w-full sm:w-auto"
+                            disabled={markingId === order.id}
+                            onClick={() => markAsReady(order.id)}
+                          >
+                            {markingId === order.id ? (
+                              <>
+                                <Loader2 className="size-4 mr-1.5 animate-spin" /> Marcando…
+                              </>
+                            ) : (
+                              <>
+                                <CheckCircle2 className="size-4 mr-1.5" /> Marcar como listo
+                              </>
+                            )}
+                          </Button>
+                        </div>
+                      ) : order.status === 'READY_FOR_PICKUP' ? (
+                        <div className="rounded-lg bg-teal-50 border border-teal-200 p-3 dark:bg-teal-950/20 dark:border-teal-900/40 flex items-start gap-2">
+                          <CheckCircle2 className="size-5 text-teal-600 shrink-0 mt-0.5" />
+                          <div className="text-sm">
+                            <p className="font-medium text-teal-900 dark:text-teal-200">Pedido marcado como listo</p>
+                            <p className="text-teal-700 dark:text-teal-300 text-xs mt-0.5">
+                              El Delta Master fue notificado. En cuanto asigne un mensajero, verás aquí su nombre.
+                            </p>
+                          </div>
+                        </div>
+                      ) : null}
+
+                      {/* Acciones secundarias */}
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setModule('logistics')}
                         >
-                          <MapPin className="size-4" /> Ver en mapa
-                        </a>
-                      )}
+                          <Truck className="size-4 mr-1.5" /> Ver en tablero de logística
+                        </Button>
+                        {order.shippingAddress && (
+                          <a
+                            href={`https://maps.google.com/?q=${encodeURIComponent(order.shippingAddress + (order.city ? ', ' + order.city : ''))}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md border border-border hover:bg-muted/50 transition-colors"
+                          >
+                            <MapPin className="size-4" /> Ver en mapa
+                          </a>
+                        )}
+                      </div>
                     </div>
                   </div>
                 )}
