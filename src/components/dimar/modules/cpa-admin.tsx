@@ -20,7 +20,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
 import {
-  Plus, Loader2, Tag, Trash2, Pause, Play, CheckCircle2, XCircle,
+  Plus, Loader2, Tag, Trash2, Pause, Play, CheckCircle2, XCircle, X,
   DollarSign, Eye, Users, Clock, Image as ImageIcon, AlertTriangle,
   Camera, Video, PencilLine, Send,
 } from 'lucide-react'
@@ -50,17 +50,21 @@ const TYPE_DESCRIPTIONS: Record<string, string> = {
 }
 
 const STATUS_LABELS: Record<string, string> = {
+  PENDING: 'Pendiente de aprobación',
   ACTIVE: 'Activa',
   PAUSED: 'Pausada',
   COMPLETED: 'Completada',
   EXPIRED: 'Expirada',
+  REJECTED: 'Rechazada',
 }
 
 const STATUS_BADGES: Record<string, string> = {
+  PENDING: 'bg-amber-100 text-amber-700 border-amber-300',
   ACTIVE: 'bg-emerald-100 text-emerald-700 border-emerald-300',
   PAUSED: 'bg-amber-100 text-amber-700 border-amber-300',
   COMPLETED: 'bg-sky-100 text-sky-700 border-sky-300',
   EXPIRED: 'bg-muted text-muted-foreground border-border',
+  REJECTED: 'bg-red-100 text-red-700 border-red-300',
 }
 
 interface AdminTask {
@@ -188,13 +192,38 @@ function TasksManager() {
   const stats = {
     total: tasks.length,
     active: tasks.filter((t) => t.status === 'ACTIVE').length,
+    pendingApproval: tasks.filter((t) => t.status === 'PENDING').length,
     pendingPhotos: tasks.reduce((s, t) => s + t.stats.pendingReview, 0),
     totalPaid: tasks.reduce((s, t) => s + t.stats.totalPaid, 0),
   }
 
+  // Aprobar o rechazar una tarea PENDING creada por un proveedor
+  const reviewTask = async (task: AdminTask, action: 'approve' | 'reject') => {
+    let adminNotes: string | undefined
+    if (action === 'reject') {
+      adminNotes = window.prompt('¿Por qué rechazas esta tarea? (obligatorio)')?.trim()
+      if (!adminNotes) return
+    }
+    setTogglingId(task.id)
+    try {
+      const res = await fetch(`/api/cpa-tasks/admin/${task.id}/task-review`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, adminNotes }),
+      })
+      const d = await res.json().catch(() => ({}))
+      if (!res.ok) { toast(d.error || 'Error al revisar la tarea', 'error'); return }
+      toast(action === 'approve' ? '✓ Tarea aprobada y publicada a todos los usuarios' : 'Tarea rechazada. El proveedor fue notificado.', 'success')
+      fetchTasks()
+    } catch {
+      toast('Error de red', 'error')
+    } finally {
+      setTogglingId(null)
+    }
+  }
+
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
         <Card><CardContent className="p-4">
           <div className="text-xs text-muted-foreground">Total tareas</div>
           <p className="text-2xl font-bold">{stats.total}</p>
@@ -202,6 +231,10 @@ function TasksManager() {
         <Card><CardContent className="p-4">
           <div className="text-xs text-muted-foreground">Activas</div>
           <p className="text-2xl font-bold text-emerald-600">{stats.active}</p>
+        </CardContent></Card>
+        <Card><CardContent className="p-4">
+          <div className="text-xs text-muted-foreground">Por aprobar</div>
+          <p className="text-2xl font-bold text-amber-600">{stats.pendingApproval}</p>
         </CardContent></Card>
         <Card><CardContent className="p-4">
           <div className="text-xs text-muted-foreground">Fotos por revisar</div>
@@ -308,6 +341,30 @@ function TasksManager() {
 
                       {/* Actions */}
                       <div className="flex flex-wrap gap-2 mt-3">
+                        {task.status === 'PENDING' && (
+                          <>
+                            <Button
+                              size="sm"
+                              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                              onClick={() => reviewTask(task, 'approve')}
+                              disabled={togglingId === task.id}
+                            >
+                              {togglingId === task.id ? (
+                                <Loader2 className="size-3.5 mr-1 animate-spin" />
+                              ) : (
+                                <><CheckCircle2 className="size-3.5 mr-1" /> Aprobar y publicar</>
+                              )}
+                            </Button>
+                            <Button
+                              size="sm" variant="outline"
+                              className="border-red-300 text-red-600 hover:bg-red-50"
+                              onClick={() => reviewTask(task, 'reject')}
+                              disabled={togglingId === task.id}
+                            >
+                              <X className="size-3.5 mr-1" /> Rechazar
+                            </Button>
+                          </>
+                        )}
                         {task.status === 'ACTIVE' || task.status === 'PAUSED' ? (
                           <Button
                             size="sm" variant="outline"

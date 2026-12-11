@@ -11,10 +11,12 @@ import { requireRole } from '@/lib/security/auth'
  */
 
 const STATUS_ORDER: Record<string, number> = {
-  ACTIVE: 0,
-  PAUSED: 1,
-  COMPLETED: 2,
-  EXPIRED: 3,
+  PENDING: 0,
+  ACTIVE: 1,
+  PAUSED: 2,
+  COMPLETED: 3,
+  EXPIRED: 4,
+  REJECTED: 5,
 }
 
 export async function GET() {

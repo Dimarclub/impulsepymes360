@@ -74,8 +74,8 @@ export function SupplierBackofficeModule() {
           <TabsTrigger value="logistics" className="flex-1 min-w-[80px]"><Truck className="size-4 md:mr-1.5" /><span className="hidden md:inline">Logística</span></TabsTrigger>
           <TabsTrigger value="tasks" className="flex-1 min-w-[80px]"><CheckCircle2 className="size-4 md:mr-1.5" /><span className="hidden md:inline">Tareas</span></TabsTrigger>
           <TabsTrigger value="tools" className="flex-1 min-w-[80px]"><Zap className="size-4 md:mr-1.5" /><span className="hidden md:inline">Herramientas</span></TabsTrigger>
-          <TabsTrigger value="ofertas" className="flex-1 min-w-[80px]"><Tag className="size-4 md:mr-1.5" /><span className="hidden md:inline">Ofertas</span></TabsTrigger>
-          <TabsTrigger value="cpa" className="flex-1 min-w-[80px]"><Award className="size-4 md:mr-1.5" /><span className="hidden md:inline">Tareas CPA</span></TabsTrigger>
+          <TabsTrigger value="ofertas" className="flex-1 min-w-[80px]"><Tag className="size-4 md:mr-1.5" /><span className="hidden md:inline">Creador de Ofertas</span></TabsTrigger>
+          <TabsTrigger value="cpa" className="flex-1 min-w-[80px]"><Award className="size-4 md:mr-1.5" /><span className="hidden md:inline">Creador de Tareas CPA</span></TabsTrigger>
           <TabsTrigger value="pos" className="flex-1 min-w-[80px]"><ShoppingCart className="size-4 md:mr-1.5" /><span className="hidden md:inline">POS</span></TabsTrigger>
           <TabsTrigger value="dima-frases" className="flex-1 min-w-[80px]"><Sparkles className="size-4 md:mr-1.5" /><span className="hidden md:inline">Dima · Frases</span></TabsTrigger>
           <TabsTrigger value="dima-sucursales" className="flex-1 min-w-[80px]"><MapPin className="size-4 md:mr-1.5" /><span className="hidden md:inline">Dima · Sucursales</span></TabsTrigger>
@@ -1542,10 +1542,21 @@ const CPA_TYPE_LABELS: Record<string, string> = {
 }
 
 const CPA_STATUS_BADGES: Record<string, string> = {
+  PENDING: 'bg-amber-100 text-amber-700 border-amber-300',
   ACTIVE: 'bg-emerald-100 text-emerald-700 border-emerald-300',
   PAUSED: 'bg-amber-100 text-amber-700 border-amber-300',
   COMPLETED: 'bg-sky-100 text-sky-700 border-sky-300',
   EXPIRED: 'bg-muted text-muted-foreground border-border',
+  REJECTED: 'bg-red-100 text-red-700 border-red-300',
+}
+
+const CPA_STATUS_LABELS: Record<string, string> = {
+  PENDING: 'En revisión',
+  ACTIVE: 'Publicada',
+  PAUSED: 'Pausada',
+  COMPLETED: 'Completada',
+  EXPIRED: 'Expirada',
+  REJECTED: 'Rechazada',
 }
 
 function CpaTab() {
@@ -1572,20 +1583,17 @@ function CpaTab() {
   const fetchMine = useCallback(async () => {
     setLoadingList(true)
     try {
-      // Filter admin endpoint? We'll fetch all and filter by createdBy === currentUser.id
-      const res = await fetch('/api/cpa-tasks')
+      // Endpoint propio: devuelve TODAS las tareas creadas por el proveedor
+      // en cualquier estado (PENDING, ACTIVE, REJECTED, etc.)
+      const res = await fetch('/api/cpa-tasks/my-created')
       const d = await res.json()
-      // Public list only returns ACTIVE+available — to show own tasks regardless of status we need
-      // a different endpoint. Use admin endpoint as a fallback for SUPPLIER with no admin perms:
-      // it returns 403, so we just use the public list filtered by createdBy.
-      const all = (d.tasks || []).filter((t: any) => t.createdBy === currentUser?.id)
-      setTasks(all)
+      setTasks(d.tasks || [])
     } catch {
       setTasks([])
     } finally {
       setLoadingList(false)
     }
-  }, [currentUser?.id])
+  }, [])
 
   useEffect(() => { fetchMine() }, [fetchMine])
 
@@ -1621,7 +1629,7 @@ function CpaTab() {
       })
       const d = await res.json()
       if (!res.ok) { toast(d.error || 'Error al crear', 'error'); return }
-      toast(`Tarea CPA "${form.title}" creada y publicada a todos los usuarios`, 'success')
+      toast(`Tarea CPA "${form.title}" enviada al Delta Master para aprobación`, 'success')
       setForm({
         title: '', description: '', type: 'VIDEO', videoUrl: '', imageUrl: '',
         offerTitle: '', offerUrl: '', commission: '0.25', maxParticipants: '',
@@ -1739,7 +1747,7 @@ function CpaTab() {
                 onChange={(e) => setForm({ ...form, endDate: e.target.value })} /></div>
           </div>
           <Button className="w-full bg-emerald-600 hover:bg-emerald-700 text-white" onClick={submit} disabled={submitting}>
-            {submitting ? <><Loader2 className="size-4 mr-1.5 animate-spin" /> Publicando…</> : <><Send className="size-4 mr-1.5" /> Publicar tarea</>}
+            {submitting ? <><Loader2 className="size-4 mr-1.5 animate-spin" /> Enviando…</> : <><Send className="size-4 mr-1.5" /> Enviar tarea al Delta Master</>}
           </Button>
         </CardContent>
       </Card>
@@ -1750,7 +1758,7 @@ function CpaTab() {
           <CardTitle className="text-base flex items-center gap-2">
             <Eye className="size-5 text-primary" /> Mis tareas CPA
           </CardTitle>
-          <CardDescription>{tasks.length} tarea(s) publicada(s)</CardDescription>
+          <CardDescription>{tasks.length} tarea(s) en total</CardDescription>
         </CardHeader>
         <CardContent>
           {loadingList ? (
@@ -1777,7 +1785,7 @@ function CpaTab() {
                           {CPA_TYPE_LABELS[t.type] || t.type} · {fmtUsd(t.commission)} · {t.currentParticipants}/{t.maxParticipants || '∞'} cupos
                         </p>
                       </div>
-                      <Badge variant="outline" className={cn('shrink-0', CPA_STATUS_BADGES[st] || '')}>{st}</Badge>
+                      <Badge variant="outline" className={cn('shrink-0', CPA_STATUS_BADGES[st] || '')}>{CPA_STATUS_LABELS[st] || st}</Badge>
                     </div>
                     {t.offerTitle && <p className="text-xs text-muted-foreground">Oferta: {t.offerTitle}</p>}
                     <div className="flex gap-1.5">

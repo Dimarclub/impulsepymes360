@@ -143,26 +143,26 @@ export async function POST(req: NextRequest) {
         currentParticipants: 0,
         startDate: new Date(),
         endDate,
-        status: 'ACTIVE',
+        status: 'PENDING',
         createdBy: user.id,
       },
     })
 
-    // Notificar a todos los clientes/afiliados/socios (mejor-effort, capped a 200)
+    // Notificar a todos los ADMIN (Delta Master) para que aprueben la tarea
+    // La notificación a los usuarios se hace cuando el admin APRUEBA la tarea
     try {
-      const recipients = await db.user.findMany({
-        where: { role: { in: ['CLIENT', 'AFFILIATE', 'PARTNER'] } },
+      const admins = await db.user.findMany({
+        where: { role: 'ADMIN' },
         select: { id: true },
-        take: 200,
       })
-      if (recipients.length > 0) {
+      if (admins.length > 0) {
         await db.notification.createMany({
-          data: recipients.map((r) => ({
-            userId: r.id,
+          data: admins.map((a) => ({
+            userId: a.id,
             type: 'CPA_TASK_NEW',
-            title: 'Nueva tarea CPA disponible',
-            message: `¡${title} está disponible! Completa la tarea y gana $${commission.toFixed(2)}.`,
-            link: '/?module=cpa-tasks',
+            title: 'Nueva tarea CPA pendiente de aprobación',
+            message: `${user.name} creó la tarea "${title}" ($${commission.toFixed(2)}/participante). Apruébala o recházala en el panel de tareas CPA.`,
+            link: '/?module=cpa-admin',
           })),
         })
       }
