@@ -105,6 +105,46 @@ export async function PATCH(
     // Actualizar el estado
     await db.order.update({ where: { id }, data: { status: 'READY_FOR_PICKUP' } })
 
+    // Asegurar que exista un Delivery en estado PENDING para que el admin lo
+    // vea en el panel "Por asignar". Los pedidos antiguos (comprados antes del
+    // fix del checkout) pueden no tener delivery creado.
+    try {
+      const existingDelivery = await db.delivery.findUnique({ where: { orderId: id } })
+      if (!existingDelivery) {
+        // Buscar el supplier del proveedor para armar el pickupAddress
+        let pickupAddress = 'Por coordinar'
+        if (user.role === 'SUPPLIER') {
+          const supplier = await db.supplier.findUnique({
+            where: { userId: user.id },
+            select: { companyName: true, address: true, city: true, branches: { where: { isActive: true }, orderBy: { isMain: 'desc' }, take: 1 } },
+          })
+          if (supplier) {
+            const branch = supplier.branches[0]
+            const where = branch
+              ? `${branch.address}, ${branch.city}`
+              : [supplier.address, supplier.city].filter(Boolean).join(', ')
+            pickupAddress = `${supplier.companyName}${where ? ' — ' + where : ''}`
+          }
+        }
+        await db.delivery.create({
+          data: {
+            orderId: id,
+            status: 'PENDING',
+            taskType: 'SOBRE',
+            amountToCollect: 0,
+            pickupAddress,
+            deliveryAddress: order.shippingAddress || 'Por coordinar',
+            notes: `Pedido ${order.orderNumber} — ${order.items.length} productos — ${order.user?.name || 'cliente'}`,
+          },
+        })
+      } else if (existingDelivery.status !== 'PENDING') {
+        // Si ya existe pero no está PENDING (ej: fue ASSIGNED pero el proveedor
+        // revirtió), lo dejamos como está — el admin ya lo está gestionando.
+      }
+    } catch (deliveryErr) {
+      console.error('[suppliers/orders/ready] delivery create error (non-blocking):', deliveryErr)
+    }
+
     // Notificaciones (no bloqueantes)
     try {
       const admins = await db.user.findMany({
